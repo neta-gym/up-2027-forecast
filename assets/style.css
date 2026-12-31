@@ -324,7 +324,7 @@ footer .wrap { display: grid; gap: 8px; }
   .side, .side.right { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .side.right .info { order: 0; text-align: left; }
   .side .info { text-align: left; }
-  .rahul { left: auto; right: -8%; top: -14%; width: 38%; }
+  .rahul { left: auto; right: -10px; top: -18px; width: min(38%, 120px); } /* fixed offsets: stays inside the card and clear of the line above */
   .contenders { grid-template-columns: minmax(0, 1fr); padding: 14px 16px 18px; }
   .duel .seatbar, .duel .legend { margin-left: 16px; margin-right: 16px; }
   .band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
