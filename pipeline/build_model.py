@@ -1,20 +1,20 @@
 """
 UP 2027 seat-by-seat projection model.
 
-Inputs (pipeline/sources/):
-  r2022.json          2022 assembly results, winner + runner-up (Wikipedia / ECI)
-  acpages.json        full candidate-level results 2012/2017/2022 + bypolls (Wikipedia AC pages)
-  ls2024.json         2024 Lok Sabha results by assembly segment (Wikipedia / ECI Form-20)
-  myneta2022.json     MLA affidavits: criminal cases, assets, education (MyNeta / ADR)
-  announced2027.json  candidates reported/announced for 2027
-  context2026.json    alliances, polls, defections, vacancies (news research, Nov 2026)
+Inputs (pipeline/sources/)
+  r2022.json           2022 assembly results, winner + runner-up (ECI via Wikipedia)
+  acpages.json         full candidate results 2012/2017/2022 + bypolls (Wikipedia constituency pages)
+  ls2024.json          2024 Lok Sabha results by assembly segment (ECI Form-20 via Wikipedia)
+  winners.json         every winner since 2012, by-elections included (Wikipedia, three pages cross-checked)
+  myneta2022.json      2022 winners' affidavits: criminal cases, assets, education (MyNeta / ADR)
+  candidates2027.json  candidates named by a party ("announced") or by the press ("reported"), and party in-charges ("incharge"), with sources
+  context2026.json     polls, alliances, switches, vacancies, ministers, news - hand-kept, with sources
+  calibration.json     written by calibrate.py: how wrong this kind of model has been before
 
-Output (data/):
-  seats.json, summary.json
-
-Run:  python3 -I pipeline/build_model.py
+Output (data/): seats.json, summary.json
+Run:  python3 pipeline/calibrate.py && python3 pipeline/build_model.py
 """
-import json, os, re, math, collections
+import json, os, re, difflib, collections
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,543 +23,438 @@ OUT = os.path.join(ROOT, 'data')
 load = lambda f: json.load(open(os.path.join(SRC, f), encoding='utf-8'))
 
 r2022 = {x['no']: x for x in load('r2022.json')}
+for no in (106, 192): r2022[no]['name'] += ' (SC)'                # Jalesar and Kaimganj are reserved seats; the source list leaves the tag off
 ls24 = {x['no']: x for x in load('ls2024.json')}
 acp = {int(k): v for k, v in load('acpages.json').items()}
-myneta = load('myneta2022.json')
-announced = load('announced2027.json')
+winners = {int(k): v for k, v in load('winners.json').items()}
 ctx = load('context2026.json')
+cal = load('calibration.json')
 
 BLOCS = ['NDA', 'INDIA', 'BSP', 'SPM', 'OTH']
 
-# ---------------------------------------------------------------- party normalisation
+# ---------------------------------------------------------------- settings (each one measured in calibrate.py unless marked "judgement")
+W22, W24 = 0.5, 0.5                # weight on the 2022 assembly and 2024 Lok Sabha votes (best fit: 0.45 / 0.55)
+W22_STAR = 0.65                    # judgement: lean on 2022 where a national leader was on the 2024 ballot
+W22_PERSONAL = 0.85                # judgement: seats where a strong independent or small-party candidate of 2022 is standing again
+KEEP_LEAN = 0.8                    # a seat's lean relative to the state fades by about a fifth by the next election
+KEEP_BSP = 0.75                    # the same for the BSP vote (0.65 from one election; two elections steady it)
+ALLY_TRANSFER = sum(t['pct'] * t['seats'] for t in cal['transfer'].values()) / sum(t['seats'] for t in cal['transfer'].values()) / 100   # share of an RLD/SBSP candidate's 2022 vote that followed the party into the NDA
+REGION_SHIFT = {'West UP': cal['region_shift']['west'], 'Purvanchal': cal['region_shift']['east']}   # points the RLD / SBSP switch was worth to the NDA across a region
+SWITCHER = cal['switchers']['marginGain'] / 2        # points an MLA who changes sides brings along (half the margin gain)
+FOLLOW = {p: m['follow'] for p, m in cal['movers'].items()}   # share of a strong BSP / other candidate's last vote that comes along when the NDA or the SP side takes them in
+W_BYPOLL, BYPOLL_BIAS = 0.15, cal['bypolls']['bias'] # bypolls flatter the ruling side; take that off before using them
+SD_STATE = 8.0                     # judgement: statewide polling miss on the NDA-INDIA lead; the last three averaged 11
+SD_REG = 3.0
+SD_SEAT = 10.0                     # with the regional swing this gives the 10.3-point seat error measured for a two-election base
+SD_BSP_STATE, SD_BSP_SEAT = 2.5, 4.8
+SD_SPM_STATE, SD_SPM_SEAT = 1.5, 3.0
+SD_OTH_SEAT = 6.0
+SPM_SHARE = 3.0                    # judgement: no poll reports the Azad-Owaisi front separately
+SPLIT_COST = 2.3                   # points the SP-led side loses if Congress fights alone (SCORE: 39.3% together, 37.0% for the SP alone)
+N_SIMS = 20000
+
+# ---------------------------------------------------------------- parties and blocs
 PMAP = {
-    'bharatiya janata party': 'BJP', 'bjp': 'BJP', 'bharatiya janta party': 'BJP', 'bharatiya janta part': 'BJP',
-    'samajwadi party': 'SP', 'sp': 'SP',
-    'bahujan samaj party': 'BSP', 'bsp': 'BSP',
-    'indian national congress': 'INC', 'inc': 'INC', 'congress': 'INC',
-    'rashtriya lok dal': 'RLD', 'rld': 'RLD',
-    'apna dal (sonelal)': 'AD(S)', 'ad(s)': 'AD(S)', 'apna dal (soneylal)': 'AD(S)', 'apna dal': 'AD(S)',
-    'suheldev bharatiya samaj party': 'SBSP', 'sbsp': 'SBSP',
-    'nishad party': 'NISHAD', 'nishad': 'NISHAD', 'nirbal indian shoshit hamara aam dal': 'NISHAD',
-    'jansatta dal (loktantrik)': 'JD(L)', 'jd(l)': 'JD(L)', 'jsd(l)': 'JD(L)',
-    'all india majlis-e-ittehadul muslimeen': 'AIMIM', 'aimim': 'AIMIM',
-    'azad samaj party (kanshi ram)': 'ASP(KR)', 'aazad samaj party (kanshi ram)': 'ASP(KR)', 'asp(kr)': 'ASP(KR)',
-    'apna dal (kamerawadi)': 'AD(K)', 'ad(k)': 'AD(K)',
-    'jan adhikar party': 'JAP', 'jap': 'JAP',
-    'aam aadmi party': 'AAP', 'vikassheel insaan party': 'VIP',
-    'none of the above': 'NOTA', 'nota': 'NOTA',
-    'independent': 'IND', 'independent politician': 'IND', 'ind': 'IND',
-    'trinamool congress': 'AITC', 'all india trinamool congress': 'AITC',
-    'janata dal (united)': 'JD(U)', 'jd(u)': 'JD(U)', 'peace party of india': 'PECP', 'peace party (india)': 'PECP',
-    'communist party of india': 'CPI', 'communist party of india (marxist)': 'CPI(M)',
-    'national democratic alliance': 'NDA', 'indian national developmental inclusive alliance': 'INDIA',
+    'bharatiya janata party': 'BJP', 'bjp': 'BJP', 'bharatiya janta party': 'BJP', 'samajwadi party': 'SP', 'sp': 'SP',
+    'bahujan samaj party': 'BSP', 'bsp': 'BSP', 'indian national congress': 'INC', 'inc': 'INC', 'rashtriya lok dal': 'RLD', 'rld': 'RLD',
+    'apna dal (sonelal)': 'AD(S)', 'ad(s)': 'AD(S)', 'apna dal (soneylal)': 'AD(S)', 'apna dal (kamerawadi)': 'AD(K)', 'ad(k)': 'AD(K)', 'apna dal': 'AD(S)',
+    'suheldev bharatiya samaj party': 'SBSP', 'sbsp': 'SBSP', 'nishad party': 'NISHAD', 'nishad': 'NISHAD', 'nirbal indian shoshit hamara aam dal': 'NISHAD',
+    'jansatta dal (loktantrik)': 'JD(L)', 'jd(l)': 'JD(L)', 'jsd(l)': 'JD(L)', 'all india majlis-e-ittehadul muslimeen': 'AIMIM', 'aimim': 'AIMIM',
+    'azad samaj party (kanshi ram)': 'ASP(KR)', 'aazad samaj party (kanshi ram)': 'ASP(KR)', 'asp(kr)': 'ASP(KR)', 'jan adhikar party': 'JAP', 'jap': 'JAP',
+    'nationalist congress party': 'NCP', 'aam aadmi party': 'AAP', 'vikassheel insaan party': 'VIP', 'none of the above': 'NOTA', 'nota': 'NOTA', 'independent': 'IND', 'independent politician': 'IND', 'ind': 'IND',
+    'trinamool congress': 'AITC', 'all india trinamool congress': 'AITC', 'janata dal (united)': 'JD(U)', 'jd(u)': 'JD(U)', 'peace party of india': 'PECP', 'peace party (india)': 'PECP',
+    'communist party of india (marxist)': 'CPI(M)', 'communist party of india': 'CPI',
 }
 def norm_party(p):
     k = (p or '').strip().lower().rstrip(' }"|')
     if k in PMAP: return PMAP[k]
     for kk, v in PMAP.items():
-        if k.startswith(kk): return v
+        if len(kk) > 5 and k.startswith(kk): return v
     return (p or '').strip() or 'OTH'
 
-BLOC_OF = {'BJP': 'NDA', 'RLD': 'NDA', 'AD(S)': 'NDA', 'SBSP': 'NDA', 'NISHAD': 'NDA', 'NDA': 'NDA',
-           'SP': 'INDIA', 'INC': 'INDIA', 'AITC': 'INDIA', 'AD(K)': 'INDIA', 'JAP': 'INDIA', 'INDIA': 'INDIA',
+BLOC_OF = {'BJP': 'NDA', 'RLD': 'NDA', 'AD(S)': 'NDA', 'SBSP': 'NDA', 'NISHAD': 'NDA', 'SP': 'INDIA', 'INC': 'INDIA', 'AITC': 'INDIA', 'AD(K)': 'INDIA', 'JAP': 'INDIA',
+           'NCP': 'INDIA',   # stood once, for the SP-led side, in Anupshahr in 2022
            'BSP': 'BSP', 'ASP(KR)': 'SPM', 'AIMIM': 'SPM'}
 bloc_of = lambda p: BLOC_OF.get(p, 'OTH')
+key = lambda s: re.sub(r'[^a-z]', '', re.sub(r'\(s[ct]\)', '', (s or '').lower()))
 
-def key(s):
-    return re.sub(r'[^a-z]', '', re.sub(r'\(s[ct]\)', '', (s or '').lower()))
-
-# ---------------------------------------------------------------- regions
 REGION = {}
-for d in ['Saharanpur', 'Shamli', 'Muzaffarnagar', 'Bijnor', 'Moradabad', 'Sambhal', 'Rampur', 'Amroha', 'Meerut',
-          'Baghpat', 'Ghaziabad', 'Hapur', 'Gautam Buddha Nagar', 'Bulandshahr']: REGION[d] = 'West UP'
-for d in ['Aligarh', 'Hathras', 'Mathura', 'Agra', 'Firozabad', 'Kasganj', 'Etah', 'Mainpuri']: REGION[d] = 'Braj'
-for d in ['Budaun', 'Bareilly', 'Pilibhit', 'Shahjahanpur']: REGION[d] = 'Rohilkhand'
-for d in ['Lakhimpur Kheri', 'Sitapur', 'Hardoi', 'Unnao', 'Lucknow', 'Raebareli', 'Amethi', 'Sultanpur', 'Barabanki',
-          'Ayodhya', 'Ambedkar Nagar', 'Bahraich', 'Shrawasti', 'Balrampur', 'Gonda']: REGION[d] = 'Awadh'
-for d in ['Farrukhabad', 'Kannauj', 'Etawah', 'Auraiya', 'Kanpur Dehat', 'Kanpur Nagar', 'Fatehpur']: REGION[d] = 'Kanpur–Doab'
-for d in ['Jalaun', 'Jhansi', 'Lalitpur', 'Hamirpur', 'Mahoba', 'Banda', 'Chitrakoot']: REGION[d] = 'Bundelkhand'
-for d in ['Pratapgarh', 'Kaushambi', 'Prayagraj', 'Siddharthnagar', 'Basti', 'Sant Kabir Nagar', 'Maharajganj', 'Gorakhpur',
-          'Kushinagar', 'Deoria', 'Azamgarh', 'Mau', 'Ballia', 'Jaunpur', 'Ghazipur', 'Chandauli', 'Varanasi', 'Bhadohi',
-          'Mirzapur', 'Sonbhadra']: REGION[d] = 'Purvanchal'
-REGIONS = ['West UP', 'Braj', 'Rohilkhand', 'Awadh', 'Kanpur–Doab', 'Bundelkhand', 'Purvanchal']
+for rg, ds in {
+    'West UP': 'Saharanpur, Shamli, Muzaffarnagar, Bijnor, Moradabad, Sambhal, Rampur, Amroha, Meerut, Baghpat, Ghaziabad, Hapur, Gautam Buddha Nagar, Bulandshahr',
+    'Braj': 'Aligarh, Hathras, Mathura, Agra, Firozabad, Kasganj, Etah, Mainpuri',
+    'Rohilkhand': 'Budaun, Bareilly, Pilibhit, Shahjahanpur',
+    'Awadh': 'Lakhimpur Kheri, Sitapur, Hardoi, Unnao, Lucknow, Raebareli, Amethi, Sultanpur, Barabanki, Ayodhya, Ambedkar Nagar, Bahraich, Shrawasti, Balrampur, Gonda',
+    'Kanpur–Doab': 'Farrukhabad, Kannauj, Etawah, Auraiya, Kanpur Dehat, Kanpur Nagar, Fatehpur',
+    'Bundelkhand': 'Jalaun, Jhansi, Lalitpur, Hamirpur, Mahoba, Banda, Chitrakoot',
+    'Purvanchal': 'Pratapgarh, Kaushambi, Prayagraj, Siddharthnagar, Basti, Sant Kabir Nagar, Maharajganj, Gorakhpur, Kushinagar, Deoria, Azamgarh, Mau, Ballia, Jaunpur, '
+                  'Ghazipur, Chandauli, Varanasi, Bhadohi, Mirzapur, Sonbhadra'}.items():
+    for d in ds.split(', '): REGION[d] = rg
+REGIONS = list(dict.fromkeys(REGION.values()))
 
-# ---------------------------------------------------------------- helpers to read election boxes
-def box(no, year, bypoll=False):
-    els = [e for e in acp.get(no, []) if e['year'] == year and e['cands'] and bool(e['bypoll']) == bypoll]
-    if year == 2022 and not bypoll and len(els) > 1:
-        # pick the box whose winner matches the official 2022 table
-        wv = r2022[no]['w_votes']
-        els.sort(key=lambda e: min(abs((c['votes'] or 0) - wv) for c in e['cands']))
-    return els[0] if els else None
+# ---------------------------------------------------------------- names
+def tidy(n):
+    n = re.sub(r'\s*\(.*$|\s*["“”].*$|,\s*politician.*$', '', (n or '').strip().lstrip('|')); n = re.sub(r'^(?:(?:Prof|Dr|Smt|Km|Shri|Ch|Th)\b\.?\s+)+', '', n)
+    return ' '.join(w.capitalize() if w.islower() and len(w) > 2 else w for w in n.split())
+def tokens(s): return re.findall(r'[a-z]{3,}', re.sub(r'\(.*?\)', ' ', (s or '').lower()))
+COMMON = {'singh', 'kumar', 'devi', 'yadav', 'prasad', 'chandra', 'lal', 'ram', 'verma', 'sharma', 'chaudhary', 'choudhary', 'maurya', 'mohammad', 'mohammed', 'mohd', 'khan', 'ali', 'pratap', 'smt', 'shri'}
+def same_person(a, b):
+    """Strict enough not to confuse two Yadavs, loose enough for Gulab/Gulabo Devi."""
+    ta, tb = tokens(a), tokens(b)
+    if not ta or not tb: return False
+    if ''.join(ta) == ''.join(tb): return True
+    if difflib.SequenceMatcher(None, ''.join(ta), ''.join(tb)).ratio() >= 0.84: return True
+    ra, rb = [t for t in ta if t not in COMMON], [t for t in tb if t not in COMMON]
+    hit = lambda x, ys: any(x == y or (min(len(x), len(y)) >= 5 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.8) for y in ys)
+    if ra and rb:
+        short, long_ = (ra, rb) if len(ra) <= len(rb) else (rb, ra)
+        return all(hit(x, long_) for x in short)
+    short, long_ = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    return len(short) >= 2 and all(hit(x, long_) for x in short)
+
+def exact_person(a, b):
+    """Same full name, allowing for spelling: used before striking a name off a list."""
+    ta, tb = tokens(a), tokens(b); short, long_ = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    return bool(ta and tb) and (difflib.SequenceMatcher(None, ''.join(ta), ''.join(tb)).ratio() >= 0.92 or (len(short) >= 2 and set(short) <= set(long_)))
+
+# ---------------------------------------------------------------- reading result boxes
+def boxes(no, year, bypoll=False):
+    return [e for e in acp.get(no, []) if e['year'] == year and e['cands'] and bool(e['bypoll']) == bypoll]
 
 def cands_from_box(e):
-    out = []
-    for c in e['cands']:
-        p = norm_party(c['party'])
-        out.append(dict(n=c['name'], p=p, v=c['votes'], pct=c['pct']))
+    out = [dict(n=tidy(c['name']), p=norm_party(c['party']), v=c['votes'], pct=c['pct']) for c in e['cands'] if not re.match(r'remainder \d+', c['name'], re.I)]
     tot = sum(c['v'] or 0 for c in out)
     for c in out:
         if c['pct'] is None and c['v'] and tot: c['pct'] = round(100 * c['v'] / tot, 2)
-    out = [c for c in out if c['pct'] is not None]
-    out.sort(key=lambda c: -(c['pct'] or 0))
-    return out
+    return sorted([c for c in out if c['pct'] is not None], key=lambda c: -c['pct'])
 
+NAME_FIX = {int(k): v for k, v in ctx['name_fixes'].items()}
 def cands_2022(no):
-    w = r2022[no]
-    e = box(no, 2022)
-    if e:
-        cs = cands_from_box(e)
-        if cs and abs(cs[0]['pct'] - w['w_pct']) < 3:
-            return cs
-    # fallback: top two from official table; remainder split BSP/others
-    rem = 100 - w['w_pct'] - w['r_pct']
-    cs = [dict(n=w['winner'], p=norm_party(w['w_party']), v=w['w_votes'], pct=w['w_pct']),
-          dict(n=w['runner'], p=norm_party(w['r_party']), v=w['r_votes'], pct=w['r_pct'])]
-    if 'BSP' not in (cs[0]['p'], cs[1]['p']):
-        cs.append(dict(n='', p='BSP', v=None, pct=round(rem * 0.7, 2)))
-        cs.append(dict(n='', p='OTH', v=None, pct=round(rem * 0.3, 2)))
-    else:
-        cs.append(dict(n='', p='OTH', v=None, pct=round(rem, 2)))
+    """Full candidate list from the seat's own page (these add up to the official party totals), with known typing errors corrected."""
+    es = boxes(no, 2022); es.sort(key=lambda e: -len(e['cands']))
+    if not es: raise SystemExit(f'no 2022 result for seat {no}')
+    cs = cands_from_box(es[0])
+    for f in ctx['result_fixes']['2022']:
+        if f['no'] == no:
+            c = next(c for c in cs if c['p'] == f['party'])
+            for k in ('v', 'pct'):
+                if k in f: c[k] = f[k]
+    cs.sort(key=lambda c: -c['pct'])
+    if no in NAME_FIX: cs[0] = dict(cs[0], n=NAME_FIX[no])
     return cs
 
-# ---------------------------------------------------------------- 2022 base remapped to 2027 alliances
-def base_2022(no, region):
-    cs = cands_2022(no)
+def bypolls(no):
+    return sorted([(e['year'], cands_from_box(e)) for y in (2022, 2023, 2024, 2025) for e in boxes(no, y, True)], key=lambda t: -t[0])
+
+# ---------------------------------------------------------------- the two baselines, in today's alliances
+def base_2022(cs, region):
     b = dict.fromkeys(BLOCS, 0.0)
-    sp_contested = any(c['p'] == 'SP' for c in cs)
     for c in cs:
-        p, s = c['p'], c['pct'] or 0
-        if p in ('RLD', 'SBSP'):          # 2022: SP allies; 2027: NDA. Core vote follows the party, rest stays with SP.
-            b['NDA'] += 0.45 * s; b['INDIA'] += 0.55 * s
-        elif p == 'NOTA':
-            b['OTH'] += s
-        else:
-            b[bloc_of(p)] += s
-    # RLD's Jat vote / SBSP's Rajbhar vote inside SP candidates' 2022 totals now moves with them to NDA
-    if sp_contested:
-        shift = 2.0 if region == 'West UP' else 1.5 if region == 'Purvanchal' else 0.5
-        shift = min(shift, b['INDIA'] * 0.1)
-        b['INDIA'] -= shift; b['NDA'] += shift
-    return b, cs
+        s = c['pct'] or 0
+        if c['p'] in ('RLD', 'SBSP'): b['NDA'] += ALLY_TRANSFER * s; b['INDIA'] += (1 - ALLY_TRANSFER) * s   # SP allies in 2022, NDA now
+        else: b[bloc_of(c['p'])] += s
+    sh = min(REGION_SHIFT.get(region, 0), 0.1 * b['INDIA']); b['INDIA'] -= sh; b['NDA'] += sh
+    return b
 
-def votes_total_2022(no):
-    w = r2022[no]
-    return w['w_votes'] / (w['w_pct'] / 100.0)
-
-# ---------------------------------------------------------------- 2024 LS segment base
 def base_2024(no, spm22):
-    s = ls24[no]
-    b = dict.fromkeys(BLOCS, 0.0)
-    wp, rp = norm_party(s['w']), norm_party(s['r'])
-    b[bloc_of(wp)] += s['wp']; b[bloc_of(rp)] += s['rp']
+    s = ls24[no]; b = dict.fromkeys(BLOCS, 0.0); got = set()
+    for p, v in ((s['w'], s['wp']), (s['r'], s['rp'])): bl = bloc_of(norm_party(p)); b[bl] += v; got.add(bl)
     rem = max(0.0, 100 - s['wp'] - s['rp'])
-    present = {bloc_of(wp), bloc_of(rp)}
-    if 'NDA' not in present: b['NDA'] += rem * 0.7; rem *= 0.3
-    if 'INDIA' not in present: b['INDIA'] += rem * 0.7; rem *= 0.3
-    if 'BSP' not in present:
-        bsp = rem * (0.6 if 'SPM' in present else 0.72); b['BSP'] += bsp; rem -= bsp
-    if 'SPM' not in present:
-        spm = min(spm22, rem * 0.6); b['SPM'] += spm; rem -= spm
+    for bl in ('NDA', 'INDIA'):
+        if bl not in got: b[bl] += rem * .7; rem *= .3
+    if 'BSP' not in got: x = rem * (.6 if 'SPM' in got else .76); b['BSP'] += x; rem -= x     # only the top two are published; .76 matches the BSP's 9.4% statewide
+    if 'SPM' not in got: x = min(spm22, rem * .6); b['SPM'] += x; rem -= x
     b['OTH'] += rem
     return b
 
-def votes_total_2024(no):
-    s = ls24[no]
-    return s['wv'] / (s['wp'] / 100.0)
+for f in ctx['result_fixes']['2024']: ls24[f['no']].update({k: v for k, v in f.items() if k in ('wp', 'rp', 'margin')})
 
-def bypoll_base(no):
-    for y in (2025, 2024, 2023):
-        e = box(no, y, bypoll=True)
-        if e:
-            cs = cands_from_box(e)
-            b = dict.fromkeys(BLOCS, 0.0)
-            for c in cs:
-                b['OTH' if c['p'] == 'NOTA' else bloc_of(c['p'])] += c['pct'] or 0
-            if sum(b.values()) > 50:
-                return y, b, cs
-    return None, None, None
-
-# ---------------------------------------------------------------- statewide target (poll average, Nov 2026)
-polls = [p for p in ctx['polls'] if p['vote'].get('NDA') and p['vote'].get('INDIA')]
-NDA_T = round(sum(p['vote']['NDA'] for p in polls) / len(polls), 2)
-INDIA_T = round(sum(p['vote']['INDIA'] for p in polls) / len(polls), 2)
-TARGET = {'NDA': NDA_T, 'INDIA': INDIA_T, 'BSP': 9.0, 'SPM': 3.0}
-TARGET['OTH'] = round(100 - sum(TARGET.values()), 2)
-
-# ---------------------------------------------------------------- assemble per-seat base
 seats = []
 for no in range(1, 404):
-    w = r2022[no]
-    name = w['name']
-    district = w['district']
-    region = REGION.get(district, 'Purvanchal')
-    b22, c22 = base_2022(no, region)
-    b24 = base_2024(no, b22['SPM'])
-    by_year, bby, by_c = bypoll_base(no)
-    seats.append(dict(no=no, name=name, district=district, region=region, b22=b22, c22=c22, b24=b24,
-                      by_year=by_year, bby=bby, by_c=by_c, v22=votes_total_2022(no), v24=votes_total_2024(no)))
+    w = r2022[no]; region = REGION[w['district']]; c22 = cands_2022(no); b22 = base_2022(c22, region)
+    seats.append(dict(no=no, name=w['name'], k=key(w['name']), district=w['district'], region=region, pc=ls24[no]['pc'], c22=c22, b22=b22, b24=base_2024(no, b22['SPM']),
+                      by=bypolls(no), v22=c22[0]['v'] / (c22[0]['pct'] / 100), v24=ls24[no]['wv'] / (ls24[no]['wp'] / 100)))
+BYNO = {s['no']: s for s in seats}
 
-def state_avg(field, wfield):
-    tot = sum(s[wfield] for s in seats)
-    return {b: sum(s[field][b] * s[wfield] for s in seats) / tot for b in BLOCS}
-S22 = state_avg('b22', 'v22')
-S24 = state_avg('b24', 'v24')
+def state_avg(f, wf):
+    t = sum(s[wf] for s in seats); return {b: sum(s[f][b] * s[wf] for s in seats) / t for b in BLOCS}
+S22, S24 = state_avg('b22', 'v22'), state_avg('b24', 'v24')
+
+# ---------------------------------------------------------------- statewide target: average of the latest poll from each pollster
+polls = [p for p in ctx['polls'] if p['vote'].get('NDA') and p['vote'].get('INDIA') and not p.get('skip')]  # skip: shown on the site, not averaged
+mean = lambda xs: sum(xs) / len(xs)
+POLL = dict(NDA=mean([p['vote']['NDA'] for p in polls]), INDIA=mean([p['vote']['INDIA'] for p in polls]), BSP=mean([p['vote']['BSP'] for p in polls if p['vote'].get('BSP')]))
+OTH_T = (S22['OTH'] + S24['OTH']) / 2
+spare = (100 - POLL['NDA'] - POLL['INDIA'] - POLL['BSP'] - SPM_SHARE - OTH_T) / 2         # undecided voters: split evenly, so the lead is untouched
+TARGET = dict(NDA=POLL['NDA'] + spare, INDIA=POLL['INDIA'] + spare, BSP=POLL['BSP'], SPM=SPM_SHARE, OTH=OTH_T)
+LEAD = TARGET['NDA'] - TARGET['INDIA']
 
 def swing_to_target(base, S):
-    out = {}
-    for b in BLOCS:
-        d = TARGET[b] - S[b]
-        prop = base[b] / S[b] if S[b] > 0 else 1
-        out[b] = max(0.2, base[b] + d * (0.5 + 0.5 * min(prop, 3)))
-    t = sum(out.values())
-    return {b: out[b] * 100 / t for b in BLOCS}
+    """Half the change is the same everywhere, half is proportional to the party's strength in the seat."""
+    o = {b: max(0.2, base[b] + (TARGET[b] - S[b]) * (0.5 + 0.5 * min(base[b] / S[b], 3))) for b in BLOCS}
+    t = sum(o.values()); return {b: o[b] * 100 / t for b in BLOCS}
 
-ctx_key = lambda s: key(s)
-defectors = {ctx_key(d['ac']): d for d in ctx['defectors']}
-rebels = {ctx_key(d['ac']): d for d in ctx['rebels_uncertain']}
-vacant = {ctx_key(d['ac']): d for d in ctx['vacant']}
-roles = {ctx_key(k): v for k, v in ctx['roles'].items()}
-for coll, nm in ((defectors, 'defectors'), (rebels, 'rebels'), (vacant, 'vacant'), (roles, 'roles')):
-    missing = [k for k in coll if k not in {key(s['name']) for s in seats}]
-    if missing: print('WARN unmatched', nm, missing)
+# ---------------------------------------------------------------- who holds each seat now
+index = lambda rows: {key(d['ac']): d for d in rows}
+defectors, rebels, vacant = index(ctx['defectors']), index(ctx['rebels_uncertain']), index(ctx['vacant'])
+roles = {key(k): v for k, v in ctx['roles'].items()}; override = {key(k): v for k, v in ctx['mla_overrides'].items()}; seat_note = {key(k): v for k, v in ctx['seat_notes'].items()}
+names = {s['k'] for s in seats}
+for nm, coll in dict(defectors=defectors, rebels=rebels, vacant=vacant, roles=roles, override=override, seat_note=seat_note).items():
+    bad = [k for k in coll if k not in names]
+    if bad: raise SystemExit(f'context2026.json: no such seat in {nm}: {bad}')
 
-# current MLA (after bypolls)
-BYPOLL_WINNERS = {139: ('Aman Giri', 'BJP'), 37: ('Akash Saxena', 'BJP'), 15: ('Madan Bhaiya', 'RLD'), 34: ('Shafeek Ahmed Ansari', 'AD(S)'),
-                  395: ('Rinki Kol', 'AD(S)'), 354: ('Sudhakar Singh', 'SP'), 136: ('Arvind Kumar Singh', 'BJP'),
-                  173: ('O. P. Srivastava', 'BJP'), 292: ('Rakesh Kumar Yadav', 'SP'), 403: ('Vijay Singh Gond', 'SP'),
-                  16: ('Mithlesh Pal', 'RLD'), 29: ('Ramveer Singh', 'BJP'), 56: ('Sanjeev Sharma', 'BJP'), 71: ('Surender Diler', 'BJP'),
-                  110: ('Tej Pratap Singh Yadav', 'SP'), 213: ('Naseem Solanki', 'SP'), 256: ('Deepak Patel', 'BJP'),
-                  277: ('Dharmraj Nishad', 'BJP'), 397: ('Suchismita Maurya', 'BJP'), 273: ('Chandrabhanu Paswan', 'BJP')}
+BYPOLL_MLA = {139: ('Aman Giri', 'BJP'), 37: ('Akash Saxena', 'BJP'), 15: ('Madan Bhaiya', 'RLD'), 34: ('Shafeek Ahmed Ansari', 'AD(S)'), 395: ('Rinki Kol', 'AD(S)'),
+              136: ('Arvind Kumar Singh', 'BJP'), 173: ('O. P. Srivastava', 'BJP'), 292: ('Rakesh Kumar Yadav', 'SP'), 16: ('Mithlesh Pal', 'RLD'), 29: ('Ramveer Singh', 'BJP'),
+              56: ('Sanjeev Sharma', 'BJP'), 71: ('Surender Diler', 'BJP'), 110: ('Tej Pratap Singh Yadav', 'SP'), 213: ('Naseem Solanki', 'SP'), 256: ('Deepak Patel', 'BJP'),
+              277: ('Dharmraj Nishad', 'BJP'), 397: ('Suchismita Maurya', 'BJP'), 273: ('Chandrabhanu Paswan', 'BJP'), 354: ('Sudhakar Singh', 'SP'), 403: ('Vijay Singh Gond', 'SP')}
 
-mn_by_ac = {}
-for m in myneta:
-    mn_by_ac[key(m['ac'])] = m
+# affidavits are matched by constituency only - never by name - so nobody is shown another MLA's record
+AFF_ALIAS = {'dholana': 'dhaulana', 'agracantt': 'agracantonment', 'bangermau': 'bangarmau', 'lucknowcantt': 'lucknowcantonment', 'kanpurcantt': 'kanpurcantonment',
+             'madhaugarh': 'madhogarh', 'paniyra': 'paniyara', 'ghazipur': 'ghazipursadar'}
+aff = {}
+for m in load('myneta2022.json'):
+    k = AFF_ALIAS.get(key(m['ac']), key(m['ac'])); aff[k] = m
+loose = {k: s for k, s in ((s['k'], s) for s in seats) if k not in aff}
+left = [k for k in aff if k not in names]
+for k in list(left):                                              # remaining spelling differences, closest match only
+    best = difflib.get_close_matches(k, loose, n=1, cutoff=0.72)
+    if best: aff[best[0]] = aff.pop(k); loose.pop(best[0])
+unmatched = [k for k in aff if k not in names]
+if unmatched or loose: print('AFFIDAVITS NOT MATCHED', unmatched, list(loose))
 
-# announced candidates
-ann = collections.defaultdict(dict)
-ALLY_PARTY = {'Swami Prasad Maurya': 'Apni Janata Party', 'Pallavi Patel': 'AD(K)', 'Manoj Pandey': 'BJP'}
-for a in announced:
-    p = norm_party(a['party'])
-    bl = bloc_of(p) if p not in ('NDA', 'INDIA') else p
-    if p == 'JD(L)' or (p == 'IND' and a['name']): bl = 'OTH'
-    nm = a['name'].strip()
-    if not nm: continue
-    nm = {'Vineen Bharala': 'Vineet Bharala', 'Aradhana Misra': 'Aradhana Mishra'}.get(nm, nm)
-    party = ALLY_PARTY.get(nm, p if p not in ('NDA', 'INDIA') else None)
-    ann[a['no']].setdefault(bl, dict(name=nm, party=party, src=a['src']))
-
-def wins_history(no, mla_name):
-    hist = []
-    for y in (2012, 2017, 2022):
-        e = box(no, y)
-        if not e: continue
-        cs = cands_from_box(e)
-        if cs: hist.append((y, cs[0]['n'], cs[0]['p']))
-    return hist
-
-def same_person(a, b):
-    ka, kb = key(a), key(b)
-    if not ka or not kb: return False
-    if ka == kb or ka in kb or kb in ka: return True
-    ta = set(re.findall(r'[a-z]{3,}', (a or '').lower())); tb = set(re.findall(r'[a-z]{3,}', (b or '').lower()))
-    ta -= {'singh', 'kumar', 'devi', 'yadav', 'prasad', 'chandra', 'lal', 'ram'}; tb -= {'singh', 'kumar', 'devi', 'yadav', 'prasad', 'chandra', 'lal', 'ram'}
-    return bool(ta & tb) and len(ta & tb) >= min(len(ta), len(tb), 1)
-
-# strong non-aligned candidates (personal vote) from 2022: e.g. Raja Bhaiya's JD(L)
 for s in seats:
-    s['strong_oth'] = None
-    for c in s['c22']:
-        if bloc_of(c['p']) == 'OTH' and c['p'] != 'NOTA' and (c['pct'] or 0) >= 20:
-            s['strong_oth'] = dict(name=c['n'], party=c['p'], pct=c['pct'])
+    no, k, w = s['no'], s['k'], r2022[s['no']]
+    s['mla'], s['mla_party'] = BYPOLL_MLA.get(no, (NAME_FIX.get(no, w['winner']), norm_party(w['w_party'])))
+    s['mla'] = tidy(s['mla'])
+    s['vac'], s['def'], s['reb'] = vacant.get(k), defectors.get(k), rebels.get(k)
+    s['party_now'] = 'BJP' if s['def'] else s['mla_party']
+    s['bloc'] = override.get(k, {}).get('bloc') or bloc_of(s['party_now'])
+
+cands27 = collections.defaultdict(dict)
+for c in load('candidates2027.json'): cands27[c['no']][c['bloc']] = c
+def now_with(no, name, was):
+    """The 2027 entry of someone who stood in this seat for one side in 2022 and is now named here by another."""
+    return next((c for b, c in cands27[no].items() if b != was and exact_person(name, c['name'])), None)
+label = lambda p: 'as an independent' if p == 'IND' else 'for the ' + p
+def strong_other(s):
+    """An independent or small-party candidate who took 20% or more in 2022 and has not joined one of the main sides since."""
+    c = next((c for c in s['c22'] if bloc_of(c['p']) == 'OTH' and c['p'] != 'NOTA' and c['pct'] >= 20), None)
+    return None if c and now_with(s['no'], c['n'], 'OTH') else c
 
 # ---------------------------------------------------------------- project each seat
-W22, W24, WBY = 0.5, 0.5, 0.15
-# Lok Sabha seats where a national leader was on the ballot in 2024 (Rahul Gandhi, Narendra Modi, Akhilesh Yadav, Rajnath Singh)
-STAR_PCS = {'Rae Bareli', 'Raebareli', 'Varanasi', 'Kannauj', 'Lucknow'}
+STAR_PCS = {'Rae Bareli', 'Varanasi', 'Kannauj', 'Lucknow', 'Nagina'}   # Rahul Gandhi, Narendra Modi, Akhilesh Yadav, Rajnath Singh, Chandrashekhar Azad
+def blend(s):
+    p22, p24 = swing_to_target(s['b22'], S22), swing_to_target(s['b24'], S24); adj = []; no = s['no']
+    big = strong_other(s); standing = cands27[no].get('OTH')
+    if big and standing and not (standing['party'] == big['p'] or exact_person(big['n'], standing['name'])): standing = None
+    if big and standing: w22 = W22_PERSONAL; p24['OTH'] = p22['OTH']; adj.append(f"{big['n']} took {big['pct']:.0f}% here in 2022 {label(big['p'])} and is standing again: that election counts for {round(100*w22)}%, not {round(100*W22)}%")
+    elif s['pc'] in STAR_PCS: w22 = W22_STAR; adj.append(f'A national leader was on the 2024 ballot in {s["pc"]}: that vote counts for 35%, not 50%')
+    else: w22 = W22
+    return {b: w22 * p22[b] + (1 - w22) * p24[b] for b in BLOCS}, p22, p24, adj, big, standing
+# leans fade toward the typical seat, not the average one: the NDA's average is flattered by huge urban margins.
+# Checked on past results: this gives 175 NDA seats for 2024 (real 170) and 250 for 2022 (real 247).
+typical = float(np.median([q['NDA'] - q['INDIA'] for q in (blend(s)[0] for s in seats)]))
+moved = []
 for s in seats:
-    p22 = swing_to_target(s['b22'], S22)
-    p24 = swing_to_target(s['b24'], S24)
-    if s['strong_oth']:
-        w22, w24 = 0.85, 0.15            # personal-vote seats: LS segment data misses the candidate
-        p24['OTH'] = p22['OTH']
-    elif norm_party(r2022[s['no']]['w_party']) == 'BSP':
-        w22, w24 = 0.75, 0.25            # BSP's lone 2022 win (Rasara) rests on the candidate's personal vote
-        p24['BSP'] = p22['BSP']
-    elif ls24[s['no']]['pc'] in STAR_PCS:
-        w22, w24 = 0.65, 0.35            # 2024 LS vote inflated by a national-leader candidate; lean on the assembly result
-    else:
-        w22, w24 = W22, W24
-    proj = {b: w22 * p22[b] + w24 * p24[b] for b in BLOCS}
-    if s['bby']:
-        wb = 0.08 if s['no'] == 29 else WBY  # Kundarki 2024 bypoll heavily contested (turnout complaints) -> low weight
-        pby = swing_to_target(s['bby'], S22)
-        proj = {b: (1 - wb) * proj[b] + wb * pby[b] for b in BLOCS}
-    k = key(s['name'])
-    adj = []
-    if k in defectors:
-        proj['INDIA'] -= 7; proj['NDA'] += 7; adj.append('Sitting MLA defected SP→BJP: ~7 pts of personal vote moved to NDA')
-    if k in rebels:
-        proj['INDIA'] -= 2; proj['NDA'] += 2; adj.append('SP rebel MLA (2024 RS cross-vote): 2 pts moved to NDA')
-    w = r2022[s['no']]
-    cur = BYPOLL_WINNERS.get(s['no'], (w['winner'], norm_party(w['w_party'])))
-    s['mla_name'], s['mla_party_2022'] = cur
-    if k not in vacant and k not in defectors and bloc_of(cur[1]) == 'INDIA':
-        proj['INDIA'] += 1.0; proj['NDA'] -= 0.5; proj['BSP'] -= 0.5; adj.append('Opposition sitting MLA personal vote (+1 pt)')
-    t = sum(max(0.2, v) for v in proj.values())
-    s['proj'] = {b: max(0.2, proj[b]) * 100 / t for b in BLOCS}
-    s['adj'] = adj
-    s['p22'], s['p24'] = p22, p24
+    no = s['no']; q, p22, p24, adj, big, standing = blend(s); s['oth_can_win'] = bool(big)
+    both = q['NDA'] + q['INDIA']; raw = q['NDA'] - q['INDIA']; lead = raw if big and standing else typical + KEEP_LEAN * (raw - typical)
+    bsp = TARGET['BSP'] + KEEP_BSP * (q['BSP'] - TARGET['BSP']); both += q['BSP'] - bsp
+    q.update(NDA=(both + lead) / 2, INDIA=(both - lead) / 2, BSP=bsp)
+    recent = next(((y, cs) for y, cs in s['by'] if y >= 2023), None)
+    if no == 29: adj.append("The 2024 bypoll is left out: the result was about 85 points away from this seat's other recent votes")
+    if recent and no != 29:                                        # Kundarki's 2024 bypoll was 85 points off its usual vote: ignored
+        t = collections.defaultdict(float)
+        for c in recent[1]: t['NDA' if no == 136 and c is recent[1][0] else bloc_of(c['p'])] += c['pct']
+        by_lead = t['NDA'] - t['INDIA'] - BYPOLL_BIAS; cur = q['NDA'] - q['INDIA']; d = W_BYPOLL * (by_lead - cur) / 2
+        q['NDA'] += d; q['INDIA'] -= d; adj.append(f'{recent[0]} bypoll: counts for {round(100*W_BYPOLL)}%, after taking off the usual ruling-side advantage')
+    if s['def'] and s['def']['carries']:
+        q['NDA'] += SWITCHER; q['INDIA'] -= SWITCHER; adj.append(f'Sitting MLA moved from the SP to the BJP: {SWITCHER:.1f} points move with them, the average for past switchers')
+    for c in s['c22']:                                             # a strong BSP or independent candidate of 2022 who is now with one of the two main sides
+        was = bloc_of(c['p']); now = now_with(no, c['n'], was) if was in ('BSP', 'SPM', 'OTH') and c['p'] != 'NOTA' and c['pct'] >= 10 else None
+        if now and now['bloc'] in ('NDA', 'INDIA'):
+            f = FOLLOW['BSP' if was == 'BSP' else 'OTH']; q[now['bloc']] += f * c['pct']; q[was] -= f * c['pct']; moved.append(s['name'])
+            adj.append(f"{now['name']} took {c['pct']:.0f}% here in 2022 {label(c['p'])} and is now with the {now['party']}: {100*f:.0f}% of that vote moves too, the average in past cases")
+    q = {b: max(0.2, v) for b, v in q.items()}; t = sum(q.values())
+    s['proj'] = {b: q[b] * 100 / t for b in BLOCS}; s['p22'], s['p24'], s['adj'] = p22, p24, adj
 
-# ---------------------------------------------------------------- Monte Carlo
-rng = np.random.default_rng(2027)
-N = 20000
-P = np.array([[s['proj'][b] for b in BLOCS] for s in seats])  # 403 x 5
-reg_idx = np.array([REGIONS.index(s['region']) for s in seats])
-oth_can_win = np.array([1.0 if s['strong_oth'] else 0.0 for s in seats])
-SD_STATE, SD_REG, SD_SEAT = 4.0, 3.0, 6.0     # SDs on NDA–INDIA margin (pts)
-wins = np.zeros((403, 5))
-totals = np.zeros((N, 5), dtype=np.int32)
-chunk = 2000
-for c0 in range(0, N, chunk):
-    n = min(chunk, N - c0)
-    d_state = rng.normal(0, SD_STATE, (n, 1))
-    d_reg = rng.normal(0, SD_REG, (n, len(REGIONS)))[:, reg_idx]
-    d_seat = rng.normal(0, SD_SEAT, (n, 403))
-    margin_shift = d_state + d_reg + d_seat
-    bsp_state = rng.normal(0, 1.5, (n, 1)); spm_state = rng.normal(0, 1.0, (n, 1))
-    X = np.repeat(P[None, :, :], n, axis=0).copy()
-    bsp_d = X[:, :, 2] * bsp_state / 9.0 + rng.normal(0, 2.0, (n, 403)) * np.sqrt(X[:, :, 2] / 9.0)
-    spm_d = X[:, :, 3] * spm_state / 3.0 + rng.normal(0, 1.5, (n, 403)) * np.sqrt(np.maximum(X[:, :, 3], 0.2) / 3.0)
-    oth_d = rng.normal(0, 4.0, (n, 403)) * oth_can_win
-    X[:, :, 0] += margin_shift / 2 - bsp_d / 2 - spm_d * 0.3 - oth_d / 2
-    X[:, :, 1] += -margin_shift / 2 - bsp_d / 2 - spm_d * 0.7 - oth_d / 2
-    X[:, :, 2] += bsp_d
-    X[:, :, 3] += spm_d
-    X[:, :, 4] += oth_d
-    X[:, :, 4] = np.where(oth_can_win[None, :] > 0, X[:, :, 4], X[:, :, 4] * 0.3)  # fragmented 'others' can't win as a bloc
-    win = X.argmax(axis=2)
-    for b in range(5):
-        wins[:, b] += (win == b).sum(axis=0)
-        totals[c0:c0 + n, b] = (win == b).sum(axis=1)
-prob = wins / N
+# ---------------------------------------------------------------- simulate
+P = np.array([[s['proj'][b] for b in BLOCS] for s in seats]); reg = np.array([REGIONS.index(s['region']) for s in seats]); oth = np.array([float(s['oth_can_win']) for s in seats])
+def simulate(P, seed=2027, n_total=N_SIMS, chunk=2000):
+    rng = np.random.default_rng(seed); wins = np.zeros((403, 5)); tot = np.zeros((n_total, 5), dtype=int)
+    for a in range(0, n_total, chunk):
+        n = min(chunk, n_total - a); size = (n, 403)
+        m = rng.normal(0, SD_STATE, (n, 1)) + rng.normal(0, SD_REG, (n, len(REGIONS)))[:, reg] + rng.normal(0, SD_SEAT, size)
+        bsp = P[:, 2] * rng.normal(0, SD_BSP_STATE, (n, 1)) / TARGET['BSP'] + rng.normal(0, SD_BSP_SEAT, size) * np.sqrt(P[:, 2] / TARGET['BSP'])
+        spm = P[:, 3] * rng.normal(0, SD_SPM_STATE, (n, 1)) / SPM_SHARE + rng.normal(0, SD_SPM_SEAT, size) * np.sqrt(P[:, 3] / SPM_SHARE)
+        ot = rng.normal(0, SD_OTH_SEAT, size) * oth
+        X = np.stack([P[:, 0] + m / 2 - bsp / 2 - .3 * spm - ot / 2, P[:, 1] - m / 2 - bsp / 2 - .7 * spm - ot / 2, P[:, 2] + bsp, P[:, 3] + spm,
+                      np.where(oth > 0, P[:, 4] + ot, P[:, 4] * .3)], axis=2)      # scattered "others" cannot win as a group
+        win = X.argmax(axis=2)
+        for b in range(5): h = win == b; wins[:, b] += h.sum(0); tot[a:a + n, b] = h.sum(1)
+    return wins / n_total, tot
+prob, tot = simulate(P)
 
-# ---------------------------------------------------------------- classify + candidates
-def rating(p, bloc):
-    lbl = {'NDA': 'NDA', 'INDIA': 'INDIA', 'BSP': 'BSP', 'SPM': 'SPM', 'OTH': 'Others'}[bloc]
-    if p >= 0.95: return 'Safe ' + lbl
-    if p >= 0.80: return 'Likely ' + lbl
-    if p >= 0.60: return 'Lean ' + lbl
-    return 'Toss-up'
+def dist(x): q = lambda p: int(np.percentile(x, p)); return dict(mean=round(float(x.mean()), 1), median=int(np.median(x)), p05=q(5), p95=q(95), p25=q(25), p75=q(75))
+def majority(t): a, b = t[:, 0] >= 202, t[:, 1] >= 202; return dict(NDA=round(float(a.mean()), 4), INDIA=round(float(b.mean()), 4), hung=round(float((~a & ~b).mean()), 4))
 
-PARTY_FULL = {'BJP': 'Bharatiya Janata Party', 'SP': 'Samajwadi Party', 'BSP': 'Bahujan Samaj Party', 'INC': 'Indian National Congress',
-              'RLD': 'Rashtriya Lok Dal', 'AD(S)': 'Apna Dal (Sonelal)', 'SBSP': 'Suheldev Bharatiya Samaj Party', 'NISHAD': 'NISHAD Party',
-              'JD(L)': 'Jansatta Dal (Loktantrik)', 'AIMIM': 'AIMIM', 'ASP(KR)': 'Aazad Samaj Party (Kanshi Ram)', 'AD(K)': 'Apna Dal (Kamerawadi)',
-              'AITC': 'Trinamool Congress', 'JAP': 'Jan Adhikar Party', 'IND': 'Independent'}
+# how big a statewide lead does each side need? (same seats, no polling error)
+def simulate_at(lead, n=600):
+    global SD_STATE
+    keep, SD_STATE = SD_STATE, 0.0; Q = P.copy(); Q[:, 0] += (lead - LEAD) / 2; Q[:, 1] -= (lead - LEAD) / 2
+    t = simulate(Q, seed=2029, n_total=n, chunk=n)[1]; SD_STATE = keep; return t[:, 0].mean(), t[:, 1].mean()
+grid = np.arange(-6, 9, 1.0); curve = np.array([simulate_at(x) for x in grid])
+cross = lambda y: float(np.interp(0, y, grid))
+TIP = dict(level=round(cross(curve[:, 0] - curve[:, 1]), 1), NDA=round(cross(curve[:, 0] - 202), 1), INDIA=round(-cross(202 - curve[:, 1]), 1), atLevelVote={b: round(float(np.interp(0, grid, curve[:, j]))) for j, b in enumerate(('NDA', 'INDIA'))})
 
-INC_PCS = {'Saharanpur', 'Amroha', 'Fatehpur Sikri', 'Ghaziabad', 'Mathura', 'Bulandshahr', 'Sitapur', 'Rae Bareli', 'Amethi',
-           'Kanpur', 'Jhansi', 'Bansgaon', 'Deoria', 'Barabanki', 'Allahabad', 'Maharajganj', 'Varanasi'}
+# if the SP and Congress fight separately
+Ps = P.copy(); Ps[:, 1] = np.maximum(.2, Ps[:, 1] - SPLIT_COST); Ps[:, 4] += P[:, 1] - Ps[:, 1]
+_, tot_split = simulate(Ps, seed=2028)
 
-# 2022 SP nominees convicted after 2022 (eligibility to contest in doubt)
-BARRED = {37: 'TBA — 2022 nominee Azam Khan convicted since; eligibility in doubt',
-          34: 'TBA — 2022 winner Abdullah Azam Khan disqualified (2023 conviction)'}
+# ---------------------------------------------------------------- candidates
+def rating(p, b):
+    if p < .6: return 'Toss-up'
+    return ('Safe ' if p >= .95 else 'Likely ' if p >= .8 else 'Lean ') + {'OTH': 'Others'}.get(b, b)
 
-out_seats = []
+INC_PCS = {'Saharanpur', 'Amroha', 'Fatehpur Sikri', 'Ghaziabad', 'Mathura', 'Bulandshahr', 'Sitapur', 'Rae Bareli', 'Amethi', 'Kanpur', 'Jhansi', 'Bansgaon', 'Deoria', 'Barabanki', 'Allahabad', 'Maharajganj', 'Varanasi'}
+FIELD = {'NDA': {'BJP', 'AD(S)', 'NISHAD', 'RLD', 'SBSP'}, 'INDIA': {'SP'}, 'BSP': {'BSP'}, 'SPM': {'ASP(KR)', 'AIMIM'}}
+gone = {int(k): v for k, v in ctx['not_available'].items()}
+
+OFFER = ctx['seat_offer']; offered, sp_pick = set(OFFER['seats']), set(OFFER['sp_candidate'])
+if len(offered) != OFFER['total'] or not sp_pick <= offered: raise SystemExit('context2026.json: seat_offer does not add up')
+def with_offer(no, c):
+    """The INDIA row in a seat the SP has offered to Congress says so, and links the list."""
+    if no not in offered: return c
+    line = f"On the SP's {OFFER['when']} list of {len(offered)} seats for Congress" + (", with a candidate the SP would pick" if no in sp_pick else '') + '. No deal has been announced.'
+    return dict(c, note=' '.join(x for x in (c.get('note'), line) if x), url=[u for u in (c.get('url'), OFFER['source']) if u])
+
+def candidate(s, b):
+    """Best available name for a bloc in a seat, and how firm it is."""
+    no = s['no']; c = cands27[no].get(b)
+    if c and c['status'] == 'incharge':                               # put in charge of the seat by the party: a likely candidate, not a confirmed one
+        two = ' and ' in c['name']; sitting = b == s['bloc'] and not s['vac'] and c['name'] == s['mla']
+        note = ('Likely candidates' if two else 'A likely candidate') + ', but the party has not confirmed ' + ('either.' if two else 'it.')
+        if b == 'INDIA' and s['pc'] in INC_PCS and no not in offered: note += ' The SP and Congress have not yet divided the seats here.'
+        if c.get('note'): note += ' ' + c['note']
+        return dict(name=c['name'], party=c['party'], st='incharge', status=('Sitting MLA, and the ' if sitting else 'The ') + f"{c['party']}'s {'joint in-charges' if two else 'in-charge'} here", note=note, url=c['source'], date=c['date'])
+    if c: return dict(name=c['name'], party=c['party'], st=c['status'], status={'announced': 'Announced', 'reported': 'Reported, not official'}[c['status']], note=c.get('note'), url=c.get('source'), date=c.get('date'))
+    if b == s['bloc'] and not s['vac'] and not (s['def'] and not s['def']['carries']) and s['k'] not in override and not (no == 377):
+        return dict(name=s['mla'], party=s['party_now'], st='mla', status='Sitting MLA, ticket not announced')
+    default = {'NDA': s['party_now'] if s['bloc'] == 'NDA' else 'BJP', 'INDIA': 'SP / INC' if s['pc'] in INC_PCS or no in offered else 'SP', 'BSP': 'BSP', 'SPM': 'ASP(KR) / AIMIM'}[b]
+    tba = dict(name='To be announced', party=default, st='tba', status='No name yet')
+    if b in gone.get(no, {}): return dict(tba, note=gone[no][b])
+    if s['vac'] and s['bloc'] == b: return tba
+    for y, cs in [(y, cs) for y, cs in s['by']] + [(2022, s['c22'])]:   # most recent time this side stood here
+        for c in cs:
+            if c['n'] and c['p'] in FIELD[b] and not (b == 'NDA' and y == 2022 and c['p'] in ('RLD', 'SBSP')):
+                if exact_person(c['n'], s['vac']['last_mla'] if s['vac'] else s['mla']): return tba       # has died, or is the sitting MLA and now on the other side
+                if no in (34, 37) and 'azam' in c['n'].lower(): break
+                m = now_with(no, c['n'], b)
+                if m: return dict(tba, note=f"{y} candidate {c['n']} is now the {m['party']}'s {'in-charge' if m['status'] == 'incharge' else 'candidate'} here")
+                return dict(name=c['n'], party=c['p'], st='past', status=f"Stood here in {y}{' bypoll' if cs is not s['c22'] else ''}; no one named for 2027 yet")
+    return tba
+
+out = []
 for i, s in enumerate(seats):
-    no = s['no']; k = key(s['name']); w = r2022[no]; l = ls24[no]
-    pr = {b: round(float(prob[i, j]), 4) for j, b in enumerate(BLOCS)}
-    top = max(pr, key=pr.get)
-    is_vacant = k in vacant; dfc = defectors.get(k); rbl = rebels.get(k)
-    mla_party_now = 'BJP' if dfc else s['mla_party_2022']
-    mla_bloc = bloc_of(mla_party_now)
-    mn = mn_by_ac.get(k) or mn_by_ac.get(key(s['name'].replace('Cantonment', 'Cantt').replace('Nagar', 'Nagar')))
-    if not mn:
-        for kk, m in mn_by_ac.items():
-            if same_person(m['name'], s['mla_name']): mn = m; break
-    if mn and not same_person(mn['name'], s['mla_name']) and no in BYPOLL_WINNERS:
-        mn = None  # affidavit belongs to the 2022 winner who has since been replaced
-    hist = wins_history(no, s['mla_name'])
-    terms = sum(1 for y, n, p in hist if same_person(n, s['mla_name']))
-    if no in BYPOLL_WINNERS and terms == 0: terms = 1
+    no, w, l = s['no'], r2022[s['no']], ls24[s['no']]; pr = {b: round(float(prob[i, j]), 4) for j, b in enumerate(BLOCS)}; top = max(pr, key=pr.get)
+    cs = [dict(bloc=b, prob=pr[b], **(with_offer(no, candidate(s, b)) if b == 'INDIA' else candidate(s, b))) for b in ('NDA', 'INDIA', 'BSP', 'SPM')]
+    o = cands27[no].get('OTH'); big = strong_other(s)
+    if o: cs.append(dict(bloc='OTH', prob=pr['OTH'], name=o['name'], party=o['party'], st='announced', status='Announced', note=o.get('note'), url=o['source'], date=o.get('date')))
+    elif big: cs.append(dict(bloc='OTH', prob=pr['OTH'], name=big['n'], party=big['p'], st='past', status='Stood here in 2022; no word yet on 2027'))
+    cs = [{k: v for k, v in c.items() if v not in (None, '')} for c in sorted(cs, key=lambda c: -c['prob'])]
 
-    # prospective candidates
-    c22 = s['c22']
-    def nominee_2022(bloc, parties=None):
-        for c in c22:
-            if bloc_of(c['p']) == bloc and c['n'] and (parties is None or c['p'] in parties):
-                return c
-        return None
-    cands = []
-    for b in ['NDA', 'INDIA', 'BSP', 'SPM']:
-        a = ann[no].get(b)
-        if a:
-            party = a['party'] or ('BJP' if b == 'NDA' else 'SP' if b == 'INDIA' else None)
-            if not party:
-                party = 'ASP(KR)' if b == 'SPM' else b
-            cands.append(dict(bloc=b, name=a['name'], party=party, status='Announced / reported', prob=pr[b])); continue
-        if b == 'NDA':
-            if dfc:
-                cands.append(dict(bloc=b, name=dfc['name'], party='BJP', status='Sitting MLA (switched from SP)', prob=pr[b])); continue
-            if not is_vacant and mla_bloc == 'NDA':
-                cands.append(dict(bloc=b, name=s['mla_name'], party=mla_party_now, status='Sitting MLA', prob=pr[b])); continue
-            c = nominee_2022('NDA', {'BJP', 'AD(S)', 'NISHAD'})
-            party = c['p'] if c else 'BJP'
-            if mla_party_now in ('RLD', 'SBSP'): party = mla_party_now
-            cands.append(dict(bloc=b, name=(c['n'] if c and not is_vacant else 'To be announced'), party=party,
-                              status=('2022 nominee' if c and not is_vacant else 'TBA'), prob=pr[b]))
-        elif b == 'INDIA':
-            if not is_vacant and mla_bloc == 'INDIA' and not dfc:
-                cands.append(dict(bloc=b, name=s['mla_name'], party=mla_party_now, status='Sitting MLA', prob=pr[b])); continue
-            c = nominee_2022('INDIA', {'SP'})   # INC fought 2022 separately (2.3%); its 2022 runners are not INDIA's likely picks
-            if dfc or (c and same_person(c['n'], s['mla_name'])): c = None
-            if no in BARRED:
-                cands.append(dict(bloc=b, name='To be announced', party='SP', status=BARRED[no], prob=pr[b])); continue
-            party = 'SP'
-            if l['pc'] in INC_PCS: party = 'SP / INC'
-            cands.append(dict(bloc=b, name=(c['n'] if c and not is_vacant else 'To be announced'), party=party,
-                              status=('2022 nominee' if c and not is_vacant else 'TBA (seat-sharing pending)' if party == 'SP / INC' else 'TBA'), prob=pr[b]))
-        elif b == 'BSP':
-            c = nominee_2022('BSP')
-            if c and not is_vacant and no == 358:  # Rasra: BSP's lone 2022 winner
-                cands.append(dict(bloc=b, name=c['n'], party='BSP', status='Sitting MLA', prob=pr[b])); continue
-            cands.append(dict(bloc=b, name=(c['n'] if c else 'To be announced'), party='BSP', status=('2022 nominee' if c else 'TBA'), prob=pr[b]))
-        else:
-            c = nominee_2022('SPM')
-            cands.append(dict(bloc=b, name=(c['n'] if c else 'To be announced'), party=(c['p'] if c else 'ASP(KR) / AIMIM'),
-                              status=('2022 nominee' if c else 'TBA'), prob=pr[b]))
-    a = ann[no].get('OTH')
-    if s['strong_oth'] or a:
-        so = s['strong_oth'] or {}
-        cands.append(dict(bloc='OTH', name=(a['name'] if a else so.get('name')), party=(a['party'] if a and a['party'] else so.get('party', 'IND')),
-                          status=('Announced / reported' if a else 'Sitting MLA' if so and same_person(so.get('name'), s['mla_name']) else '2022 candidate'), prob=pr['OTH']))
-    cands.sort(key=lambda c: -c['prob'])
+    # past winners at this seat, by-elections included
+    hist = [(h['y'], tidy(h['n']), h['p'], h['by'], h['aka']) for h in winners[no]] + [(2022, s['c22'][0]['n'], s['c22'][0]['p'], False, [])]
+    hist += [(y, c[0]['n'] if no != 136 else 'Arvind Kumar Singh', 'BJP' if no == 136 else c[0]['p'], True, []) for y, c in s['by']]
+    hist.sort(key=lambda h: (h[0], h[3]))
 
-    # MLA report card
-    tot22 = s['v22']
-    margin22 = (w['w_votes'] - w['r_votes'])
-    margin_pct = 100 * margin22 / tot22
-    seg_lead_bloc = bloc_of(norm_party(l['w']))
-    seg_margin_pct = 100 * l['margin'] / s['v24'] * (1 if seg_lead_bloc == mla_bloc else -1)
-    if no in BYPOLL_WINNERS and s['by_c']:
-        bc = s['by_c']; margin_pct = (bc[0]['pct'] or 0) - (bc[1]['pct'] or 0)
-    score = None; comps = None
-    if not is_vacant:
-        c_margin = max(0, min(100, margin_pct * 4))
-        c_seg = max(0, min(100, 50 + seg_margin_pct * 2.5)) if mla_bloc in ('NDA', 'INDIA') else 50  # party didn't fight the 2024 LS segment
-        c_terms = {0: 25, 1: 40, 2: 70}.get(terms, 100)
-        own = pr.get(mla_bloc, 0) if mla_bloc in pr else 0
-        if no == 358: own = pr['BSP']
-        if mla_party_now == 'JD(L)': own = pr['OTH']
-        c_proj = own * 100
-        score = round(0.30 * c_margin + 0.25 * c_seg + 0.15 * c_terms + 0.30 * c_proj)
-        comps = dict(margin2022=round(c_margin), segment2024=round(c_seg), trackRecord=c_terms, projection=round(c_proj))
-    risk = None
-    if mla_party_now == 'BJP' and not is_vacant and not dfc:
-        r = 0
-        if seg_lead_bloc != 'NDA': r += 1
-        if margin_pct < 8: r += 1
-        if pr['NDA'] < 0.6: r += 1
-        risk = 'High' if (r == 3 or (r == 2 and pr['NDA'] < 0.5)) else 'Medium' if r >= 1 else 'Low'
-
-    flips = None
-    win22_bloc = bloc_of(norm_party(w['w_party']))
-    if top != win22_bloc: flips = f"{win22_bloc}→{top}"
-
-    out_seats.append(dict(
-        no=no, name=s['name'], district=s['district'], region=s['region'], pc=l['pc'],
-        reserved=('SC' if '(SC)' in s['name'] else 'ST' if '(ST)' in s['name'] else ''),
-        mla=dict(name=(vacant[k]['last_mla'] if is_vacant else s['mla_name']),
-                 party2022=s['mla_party_2022'], partyNow=(vacant[k]['party'] if is_vacant else mla_party_now),
-                 status=('vacant' if is_vacant else 'defected' if dfc else 'rebel' if rbl else 'sitting'),
-                 note=(vacant[k]['note'] if is_vacant else dfc['note'] if dfc else rbl['note'] if rbl else None),
-                 role=roles.get(k), terms=terms,
-                 crim=(mn['crim'] if mn else None), edu=(mn['edu'] if mn else None),
-                 assets=(mn['assets'] if mn else None), liab=(mn['liab'] if mn else None),
-                 myneta=(mn['cid'] if mn else None),
-                 score=score, scoreParts=comps, ticketRisk=risk),
-        r2022=dict(turnout=w['turnout'], total=round(tot22), margin=margin22, marginPct=round(margin_pct, 2),
-                   cands=[dict(n=c['n'], p=c['p'], v=c['v'], pct=c['pct']) for c in c22[:6]]),
-        hist=[dict(y=y, n=n, p=p) for y, n, p in hist],
-        ls2024=dict(pc=l['pc'], w=norm_party(l['w']), wp=l['wp'], r=norm_party(l['r']), rp=l['rp'], margin=l['margin'],
-                    marginPct=round(100 * l['margin'] / s['v24'], 2)),
-        bypoll=(dict(year=s['by_year'], cands=[dict(n=c['n'], p=c['p'], pct=c['pct']) for c in s['by_c'][:4]]) if s['by_c'] else None),
+    margin = s['c22'][0]['v'] - s['c22'][1]['v']; pct22 = 100 * margin / s['v22']; won = None
+    if no in BYPOLL_MLA and s['by']:
+        y, c = next((y, c) for y, c in s['by'] if same_person(c[0]['n'], s['mla']) or no in (15, 136, 173)); won = dict(year=y, bypoll=True, pct=round(c[0]['pct'] - c[1]['pct'], 1), votes=(c[0]['v'] - c[1]['v']) if c[0]['v'] and c[1]['v'] else None)
+    else: won = dict(year=2022, bypoll=False, pct=round(pct22, 1), votes=margin)
+    # which of those elections did the current (or late) MLA win? the one that seated them, plus any other under the same name
+    not_same, is_same = ctx['different_people'].get(str(no), []), ctx['same_people'].get(str(no), [])
+    mine = [(h[0], h[3]) == (won['year'], won['bypoll']) or (h[1] not in not_same and (h[1] in is_same or any(same_person(n, s['mla']) for n in [h[1]] + h[4]))) for h in hist]
+    terms = sum(mine); hist = [(h[0], s['mla'] if k else h[1], h[2], h[3]) for h, k in zip(hist, mine)]
+    if not won['bypoll']: s['c22'][0]['n'] = s['mla']
+    seg_bloc = bloc_of(norm_party(l['w'])); seg_pct = 100 * l['margin'] / s['v24'] * (1 if seg_bloc == s['bloc'] else -1)
+    score = parts = risk = None
+    if not s['vac']:
+        parts = dict(margin2022=max(0, min(100, won['pct'] * 4)), segment2024=max(0, min(100, 50 + seg_pct * 2.5)) if s['bloc'] in ('NDA', 'INDIA') else 50,
+                     trackRecord={1: 40, 2: 70}.get(terms, 100), projection=pr[s['bloc']] * 100)
+        score = round(.30 * parts['margin2022'] + .25 * parts['segment2024'] + .15 * parts['trackRecord'] + .30 * parts['projection']); parts = {k: round(v) for k, v in parts.items()}
+        if s['party_now'] == 'BJP' and not s['def']:
+            r = (seg_bloc != 'NDA') + (won['pct'] < 8) + (pr['NDA'] < .5); risk = 'High' if r >= 2 else 'Medium' if r == 1 else 'Low'
+    m = None if no in BYPOLL_MLA or s['vac'] else aff.get(s['k'])
+    side22 = override.get(s['k'], {}).get('bloc') or bloc_of(norm_party(w['w_party']))
+    note = s['vac']['note'] if s['vac'] else (s['def'] or s['reb'] or override.get(s['k']) or {}).get('note')
+    out.append(dict(
+        no=no, name=s['name'], district=s['district'], region=s['region'], pc=s['pc'], reserved='SC' if '(SC)' in s['name'] else 'ST' if '(ST)' in s['name'] else '',
+        mla=dict(name=s['vac']['last_mla'] if s['vac'] else s['mla'], party2022=s['mla_party'], partyNow=s['party_now'], bloc=s['bloc'],
+                 status='vacant' if s['vac'] else 'defected' if s['def'] else 'rebel' if s['reb'] else 'sitting', note=note, role=roles.get(s['k']), terms=terms, won=won,
+                 crim=m and m['crim'], edu=m and m['edu'], assets=m and m['assets'], liab=m and m['liab'], myneta=m and m['cid'], score=score, scoreParts=parts, ticketRisk=risk),
+        seatNote=seat_note.get(s['k']),
+        r2022=dict(turnout=w['turnout'], total=round(s['v22']), margin=margin, marginPct=round(pct22, 2), cands=[dict(n=c['n'], p=c['p'], v=c['v'], pct=c['pct']) for c in s['c22'][:6]]),
+        hist=[dict(y=h[0], n=h[1], p=h[2], by=h[3]) for h in hist],
+        ls2024=dict(pc=l['pc'], w=norm_party(l['w']), wp=l['wp'], r=norm_party(l['r']), rp=l['rp'], margin=l['margin'], marginPct=round(100 * l['margin'] / s['v24'], 2)),
+        bypoll=dict(year=s['by'][0][0], cands=[dict(n=c['n'], p='BJP' if no == 136 and c is s['by'][0][1][0] else c['p'], pct=c['pct']) for c in s['by'][0][1] if c['p'] != 'NOTA'][:4]) if s['by'] else None,
         base=dict(a2022={b: round(v, 1) for b, v in s['p22'].items()}, ls2024={b: round(v, 1) for b, v in s['p24'].items()}),
-        proj={b: round(v, 1) for b, v in s['proj'].items()},
-        prob=pr, lead=top, rating=rating(pr[top], top), flip=flips, adj=s['adj'], othCan=bool(s['strong_oth']),
-        cands=cands,
-    ))
+        proj={b: round(v, 1) for b, v in s['proj'].items()}, prob=pr, lead=top, rating=rating(pr[top], top), flip=None if top == side22 else f'{side22}→{top}', side2022=side22,
+        adj=s['adj'], othCan=s['oth_can_win'], cands=cs))
 
-# ---------------------------------------------------------------- narratives
-BL_NAME = {'NDA': 'NDA', 'INDIA': 'INDIA bloc', 'BSP': 'BSP', 'SPM': 'Azad–Owaisi front', 'OTH': 'others'}
-def fmt(n): return f"{n:,}" if isinstance(n, int) else str(n)
-for s in out_seats:
-    m = s['mla']; r = s['r2022']; l = s['ls2024']; parts = []
-    if m['status'] == 'vacant':
-        parts.append(f"The seat is vacant. {m['note']}")
+# ---------------------------------------------------------------- one paragraph per seat
+NAME = {'NDA': 'the NDA', 'INDIA': 'the INDIA bloc', 'BSP': 'the BSP', 'SPM': 'the Azad–Owaisi front', 'OTH': 'independents and others'}
+FULL = {'JD(L)': 'the Jansatta Dal'}; ORD = {2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth'}
+num = lambda n: str(n) if n < 1000 else re.sub(r'(?<=\d)(?=(\d\d)+\d$)', ',', str(n))
+cap = lambda t: t[0].upper() + t[1:]
+pct = lambda x: 'more than 99%' if x >= .995 else 'less than 1%' if x < .005 else f'{round(100 * x)}%'
+who = lambda s, b: NAME[b] if b != 'OTH' else next((FULL.get(c['party'], c['name']) for c in s['cands'] if c['bloc'] == 'OTH'), NAME[b])
+ROLE = {'Chief Minister': 'the Chief Minister', 'Deputy Chief Minister': 'the Deputy Chief Minister', 'Speaker of the Assembly': 'the Speaker', 'Leader of the Opposition': 'the Leader of the Opposition',
+        'State Congress president': 'the state Congress president', 'Cabinet Minister': 'a cabinet minister', 'Cabinet Minister, SBSP chief': 'a cabinet minister and the SBSP chief'}
+for s in out:
+    m, l, w, t = s['mla'], s['ls2024'], s['mla']['won'], []
+    ally = ', then an SP ally,' if m['party2022'] in ('RLD', 'SBSP') and w['year'] == 2022 else ''
+    size = f"by {num(w['votes'])} votes ({w['pct']:.1f} points)" if w['votes'] else f"by {w['pct']:.1f} points"
+    when = f"the {w['year']} bypoll" if w['bypoll'] else 'in 2022'
+    if m['status'] == 'vacant': t.append(f"This seat is vacant. {m['note']} The {m['party2022']} had won {when if w['bypoll'] else 'it in 2022'} {size}.")
     else:
-        role = f" ({m['role']})" if m['role'] else ''
-        t = f"{m['name']}{role} won in {s['bypoll']['year']} bypoll" if s['bypoll'] and same_person(s['bypoll']['cands'][0]['n'], m['name']) and s['no'] in BYPOLL_WINNERS else f"{m['name']}{role} won in 2022 for the {m['party2022']} by {fmt(r['margin'])} votes ({r['marginPct']:.1f}% of votes polled)"
-        parts.append(t + '.')
-        if m['terms'] and m['terms'] >= 2: parts.append(f"Has won this seat {m['terms']} times since 2012.")
-        if m['status'] == 'defected': parts.append(m['note'])
-        if m['status'] == 'rebel': parts.append(m['note'])
-    lb = BL_NAME[bloc_of(l['w'])]
-    held = 'held' if bloc_of(l['w']) == bloc_of(m['partyNow']) else 'lost'
-    if m['status'] == 'vacant':
-        parts.append(f"In the 2024 Lok Sabha vote this segment ({l['pc']}) went to the {l['w']} by {fmt(l['margin'])} votes.")
-    elif bloc_of(m['partyNow']) not in ('NDA', 'INDIA'):
-        why = 'finished outside the top two there' if m['partyNow'] == 'BSP' else 'was not in that contest'
-        parts.append(f"In the 2024 Lok Sabha vote this segment ({l['pc']}) went to the {l['w']} ({lb}) by {fmt(l['margin'])} votes; the {m['partyNow']} {why}, and since a Lok Sabha vote can't capture this MLA's personal following, the assembly result carries more weight here.")
-    else:
-        parts.append(f"In the 2024 Lok Sabha vote this segment ({l['pc']}) went to the {l['w']} ({lb}) by {fmt(l['margin'])} votes — the sitting MLA's alliance {held} this ground.")
-    p = s['proj']; top = s['lead']
-    second = sorted(BLOCS, key=lambda b: -p[b])[1]
-    parts.append(f"Our model projects the {BL_NAME[top]} at {p[top]:.1f}% against {p[second]:.1f}% for the {BL_NAME[second]}, giving a {round(100*s['prob'][top])}% chance of winning ({s['rating']}).")
-    if m['ticketRisk'] == 'High': parts.append('With BJP reportedly set to drop 30–40% of sitting MLAs, this seat shows the warning signs (weak 2024 segment and/or narrow 2022 win) that make a ticket change likely.')
-    s['analysis'] = ' '.join(parts)
+        role = f", {ROLE.get(m['role'], 'a minister of state')}," if m['role'] else ''; again = f", a {ORD[m['terms']]} win here since 2012" if m['terms'] >= 2 else ''
+        t.append(f"{m['name']}{role} won {when} for the {m['party2022']}{ally} {size}{again}.")
+        if m['note']: t.append(m['note'])
+    if s['seatNote']: t.append(s['seatNote'])
+    lb = bloc_of(l['w']); lead = f"In the 2024 Lok Sabha vote the {l['w']} led here by {num(l['margin'])} votes"
+    if m['status'] == 'vacant' or m['bloc'] not in ('NDA', 'INDIA'): t.append(lead + '.')
+    else: t.append(f"{lead}, so {NAME[m['bloc']]} {'stayed ahead' if lb == m['bloc'] else 'trailed'}.")
+    if s['name'] in ctx['ls_notes']: t.append(ctx['ls_notes'][s['name']])
+    p, q = s['proj'], s['prob']; order = sorted((x for x in BLOCS if x != 'OTH' or s['othCan']), key=lambda x: -q[x]); a, b, c = order[:3]
+    if q[c] >= .1: t.append(f"This is a three-way fight. We give {who(s, a)} a {pct(q[a])} chance, {who(s, b)} {pct(q[b])} and {who(s, c)} {pct(q[c])}.")
+    elif s['rating'] == 'Toss-up': t.append(f"We project {p[a]:.0f}% of the vote for {who(s, a)} and {p[b]:.0f}% for {who(s, b)}. That is close to a coin-flip: {pct(q[a])} to {pct(q[b])}.")
+    else: t.append(f"We project {p[a]:.0f}% of the vote for {who(s, a)} and {p[b]:.0f}% for {who(s, b)}, which gives {who(s, a)} {'an' if str(round(100 * q[a]))[0] == '8' else 'a'} {pct(q[a])} chance of winning.".replace('gives independents and others', 'gives them'))
+    s['analysis'] = ' '.join(t)
+unused = set(ctx['ls_notes']) - {s['name'] for s in out}
+if unused: raise SystemExit(f'context2026.json: no such seat in ls_notes: {unused}')
 
 # ---------------------------------------------------------------- summary
-tot = totals
-def dist(b):
-    j = BLOCS.index(b); x = tot[:, j]
-    return dict(mean=round(float(x.mean()), 1), median=int(np.median(x)), p05=int(np.percentile(x, 5)), p95=int(np.percentile(x, 95)),
-                p25=int(np.percentile(x, 25)), p75=int(np.percentile(x, 75)))
-hist_nda = np.bincount(tot[:, 0], minlength=404).tolist()
-nda_maj = tot[:, 0] >= 202; india_maj = tot[:, 1] >= 202
-outcome_by_nda = [[int(((tot[:, 0] == k) & nda_maj).sum()), int(((tot[:, 0] == k) & india_maj).sum()),
-                   int(((tot[:, 0] == k) & ~nda_maj & ~india_maj).sum())] for k in range(404)]
-hist_india = np.bincount(tot[:, 1], minlength=404).tolist()
+a, b = tot[:, 0] >= 202, tot[:, 1] >= 202
+outcome = [[int(((tot[:, 0] == k) & a).sum()), int(((tot[:, 0] == k) & b).sum()), int(((tot[:, 0] == k) & ~a & ~b).sum())] for k in range(404)]
+r1 = lambda d, n=2: {k: round(v, n) for k, v in d.items()}
+sit = [s['mla'] for s in out if s['mla']['status'] != 'vacant']; crim = [m['crim'] for m in sit if m['crim'] is not None]
 summary = dict(
-    asOf=ctx['as_of'], sims=N, majority=202,
-    target=TARGET, polls=ctx['polls'], alliances=ctx['alliances'], keyFacts=ctx['key_facts'],
-    seats={b: dist(b) for b in BLOCS},
-    pMajority=dict(NDA=round(float((tot[:, 0] >= 202).mean()), 4), INDIA=round(float((tot[:, 1] >= 202).mean()), 4),
-                   hung=round(float(((tot[:, 0] < 202) & (tot[:, 1] < 202)).mean()), 4)),
-    histNDA=hist_nda, histINDIA=hist_india, outcomeByNDA=outcome_by_nda,
-    baseline=dict(S2022={b: round(v, 2) for b, v in S22.items()}, S2024={b: round(v, 2) for b, v in S24.items()}),
-    model=dict(w2022=W22, w2024=W24, wBypoll=WBY, sdState=SD_STATE, sdRegion=SD_REG, sdSeat=SD_SEAT),
-    regions={},
-    ratings=collections.Counter(s['rating'] for s in out_seats),
-)
-for rg in REGIONS:
-    ss = [s for s in out_seats if s['region'] == rg]
-    summary['regions'][rg] = dict(seats=len(ss), exp={b: round(sum(s['prob'][b] for s in ss), 1) for b in BLOCS},
-                                  won2022={b: sum(1 for s in ss if bloc_of(s['r2022']['cands'][0]['p']) == b) for b in BLOCS},
-                                  led2024={b: sum(1 for s in ss if bloc_of(s['ls2024']['w']) == b) for b in BLOCS})
-summary['expected'] = {b: round(sum(s['prob'][b] for s in out_seats), 1) for b in BLOCS}
-summary['leads'] = collections.Counter(s['lead'] for s in out_seats)
-crim = [s['mla']['crim'] for s in out_seats if s['mla']['crim'] is not None]
-summary['mlaStats'] = dict(withCases=sum(1 for c in crim if c > 0), analysed=len(crim),
-                           crorepati=sum(1 for s in out_seats if (s['mla']['assets'] or 0) >= 1e7),
-                           defected=sum(1 for s in out_seats if s['mla']['status'] == 'defected'),
-                           vacant=sum(1 for s in out_seats if s['mla']['status'] == 'vacant'),
-                           highRisk=sum(1 for s in out_seats if s['mla']['ticketRisk'] == 'High'))
-
+    asOf=ctx['as_of'], previous=ctx['previous'], updates=ctx['updates'], sims=N_SIMS, majority=202, poll=r1(POLL), target=r1(TARGET), polls=ctx['polls'], pollsLeftOut=ctx['polls_left_out'], pollRecord=ctx['poll_record'],
+    alliances=ctx['alliances'], keyFacts=ctx['key_facts'], whatsNew=ctx['whats_new'], nextDates=ctx['next_dates'],
+    seats={x: dist(tot[:, j]) for j, x in enumerate(BLOCS)}, pMajority=majority(tot), outcomeByNDA=outcome,
+    split=dict(cost=SPLIT_COST, pMajority=majority(tot_split), seats={x: dist(tot_split[:, j]) for j, x in enumerate(BLOCS)}),
+    baseline=dict(S2022=r1(S22), S2024=r1(S24)), calibration=cal, tip=TIP,
+    model=dict(w2022=W22, w2024=W24, wStar=W22_STAR, wPersonal=W22_PERSONAL, wBypoll=W_BYPOLL, keepLean=KEEP_LEAN, keepBsp=KEEP_BSP, transfer=ALLY_TRANSFER, regionShift=REGION_SHIFT, switcher=SWITCHER, follow=FOLLOW, moved=moved,
+               sdState=SD_STATE, sdRegion=SD_REG, sdSeat=SD_SEAT, sdBspSeat=SD_BSP_SEAT, sdSpmSeat=SD_SPM_SEAT, sdOthSeat=SD_OTH_SEAT, spmShare=SPM_SHARE, bypollBias=BYPOLL_BIAS, typical=round(typical, 2)),
+    ratings=collections.Counter(s['rating'] for s in out), leads=collections.Counter(s['lead'] for s in out), expected={x: round(sum(s['prob'][x] for s in out), 1) for x in BLOCS},
+    regions={rg: dict(seats=len(q), exp={x: round(sum(s['prob'][x] for s in q), 1) for x in BLOCS}, won2022={x: sum(s['side2022'] == x for s in q) for x in BLOCS},
+                      led2024={x: sum(bloc_of(s['ls2024']['w']) == x for s in q) for x in BLOCS}) for rg in REGIONS for q in [[s for s in out if s['region'] == rg]]},
+    named=collections.Counter(c['bloc'] + ':' + c['status'] for v in cands27.values() for c in v.values()),
+    mlaStats=dict(sitting=len(sit), withCases=sum(c > 0 for c in crim), analysed=len(crim), crorepati=sum((m['assets'] or 0) >= 1e7 for m in sit), assetsKnown=sum(m['assets'] is not None for m in sit),
+                  defected=sum(m['status'] == 'defected' for m in sit), vacant=403 - len(sit), highRisk=sum(m['ticketRisk'] == 'High' for m in sit), bjp=sum(m['ticketRisk'] is not None for m in sit)))
 os.makedirs(OUT, exist_ok=True)
-json.dump(out_seats, open(os.path.join(OUT, 'seats.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump(out, open(os.path.join(OUT, 'seats.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 json.dump(summary, open(os.path.join(OUT, 'summary.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-print('target', TARGET)
-print('S22', {b: round(v, 2) for b, v in S22.items()}); print('S24', {b: round(v, 2) for b, v in S24.items()})
-print('expected', summary['expected']); print('median', {b: summary['seats'][b]['median'] for b in BLOCS})
-print('90% NDA', summary['seats']['NDA']['p05'], summary['seats']['NDA']['p95'], 'INDIA', summary['seats']['INDIA']['p05'], summary['seats']['INDIA']['p95'])
-print('pMajority', summary['pMajority']); print('ratings', summary['ratings']); print('mlaStats', summary['mlaStats'])
+print('polls', r1(POLL), 'target', r1(TARGET), 'lead %.2f' % LEAD); print('S22', r1(S22), 'S24', r1(S24))
+print('median', {b: summary['seats'][b]['median'] for b in BLOCS}, 'expected', summary['expected']); print('half of sims NDA', summary['seats']['NDA']['p25'], '-', summary['seats']['NDA']['p75'], '| 9 in 10', summary['seats']['NDA']['p05'], '-', summary['seats']['NDA']['p95'])
+print('majority', summary['pMajority'], '| if SP and INC split', summary['split']['pMajority'], {b: summary['split']['seats'][b]['median'] for b in BLOCS})
+print('tipping point', TIP, 'typical seat lead %.2f' % typical); print('ratings', dict(summary['ratings'])); print('leads', dict(summary['leads'])); print('mla', summary['mlaStats']); print('named', dict(summary['named']))

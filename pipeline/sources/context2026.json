@@ -1,71 +1,688 @@
 {
-  "as_of": "2026-11-19",
-  "election": {
-    "seats": 403,
-    "majority": 202,
-    "term_ends": "2027-05-22",
-    "expected_polling": "February–March 2027 (schedule not yet announced by ECI)"
+ "as_of": "2026-12-31",
+ "election": {
+  "seats": 403,
+  "majority": 202,
+  "term_ends": "2027-05-22",
+  "expected_polling": "February–March 2027 (no dates announced yet)"
+ },
+ "alliances": {
+  "NDA": {
+   "label": "NDA",
+   "lead": "Yogi Adityanath (BJP)",
+   "parties": [
+    "BJP",
+    "RLD",
+    "AD(S)",
+    "SBSP",
+    "NISHAD"
+   ],
+   "note": "No seat deal yet. The SBSP has asked for 35 seats, the NISHAD Party 37 and the RLD 33. NISHAD chief Sanjay Nishad has warned he could reconsider the alliance.",
+   "source": "https://www.theweek.in/news/india/2026/12/24/nda-allies-step-up-seat-sharing-talks-in-uttar-pradesh-what-apna-dal-rld-sbsp-and-nishad-party-are-demanding.html"
   },
-  "alliances": {
-    "NDA": {"label": "NDA", "lead": "Yogi Adityanath (BJP)", "parties": ["BJP", "RLD", "AD(S)", "SBSP", "NISHAD"]},
-    "INDIA": {"label": "INDIA (SP+INC)", "lead": "Akhilesh Yadav (SP)", "parties": ["SP", "INC", "AD(K)", "JAP", "Lok Dal", "Janvadi Party (S)", "Apni Janata Party"], "note": "SP–Congress seat-sharing talks began 16–17 Nov 2026; Congress has asked for ~181 seats, SP reportedly offering 60–100."},
-    "BSP": {"label": "BSP", "lead": "Mayawati", "parties": ["BSP"], "note": "Contesting alone; ~23 candidates announced."},
-    "SPM": {"label": "Samajik Parivartan Morcha", "lead": "Chandrashekhar Azad (ASP-KR)", "parties": ["ASP(KR)", "AIMIM"], "note": "ASP(KR)–AIMIM front launched 12 Nov 2026; says it will contest all 403 seats."}
+  "INDIA": {
+   "label": "INDIA (SP+INC)",
+   "lead": "Akhilesh Yadav (SP)",
+   "parties": [
+    "SP",
+    "INC",
+    "JAP",
+    "Lok Dal",
+    "Apni Janata Party",
+    "Left parties"
+   ],
+   "note": "Not sealed. On 30 December the SP offered Congress 44 seats, up from 26 at first. Congress had sent a list of 73 the week before, and some reports say it wants more than 100. Its sources say only 15 or 16 of the 44 suit it. The SP's Azam Khan said on 31 December that the two had reached a consensus, but no deal had been announced when this page was updated.",
+   "source": [
+    "https://aajtak.in/elections/assembly-chunav/story/india-alliance-samajwadi-party-new-list-congress-amethi-raebareli-up-election-seat-sharing-ntc-rlch-rpti-2735087-2026-12-30",
+    "https://www.uptak.in/politics/story/out-of-the-44-seats-offered-to-the-congress-40-are-currently-held-by-the-bjp-while-8-are-held-by-sp-candidates-themselves-what-is-akhilesh-plan-3574268-2026-12-31",
+    "https://www.newstak.in/uttar-pradesh/story/akhilesh-yadav-44-seats-offer-to-congress-up-election-alliance-3574253-2026-12-31",
+    "https://thenewsmill.com/2026/12/azam-khan-says-sp-congress-consensus-reached-for-2027-up-polls/"
+   ]
   },
-  "polls": [
-    {"date": "2026-09-29", "agency": "Matrize (News Leader)", "seats": {"NDA": 267, "INDIA": 132, "BSP": 2, "OTH": 2}, "vote": {"NDA": 44.0, "INDIA": 38.0}},
-    {"date": "2026-09-13", "agency": "Spick Media", "seats": {"NDA": 193, "INDIA": 156}, "vote": {"NDA": 42.13, "INDIA": 39.73, "BSP": 10.96, "OTH": 7.18}},
-    {"date": "2026-09-10", "agency": "Survey Sarva", "seats": {"NDA": "179–189", "INDIA": "209–219"}, "vote": {"NDA": 38.7, "INDIA": 40.8}},
-    {"date": "2026-09-01", "agency": "Siddhant Sathe", "seats": {"NDA": "176–198", "INDIA": "200–220"}, "vote": {"NDA": 41.0, "INDIA": 42.0}},
-    {"date": "2026-08-25", "agency": "Vote Vibe", "seats": {}, "vote": {"NDA": 41.8, "INDIA": 38.7, "BSP": 5.2}},
-    {"date": "2026-04-23", "agency": "Dainik Bhaskar", "seats": {"NDA": 264, "INDIA": 137, "BSP": 1, "OTH": 1}, "vote": {}}
-  ],
-  "defectors": [
-    {"ac": "Unchahar", "name": "Manoj Kumar Pandey", "from": "SP", "to": "BJP", "note": "Cross-voted in Feb 2024 Rajya Sabha poll; expelled by SP Jun 2025; sworn in as BJP cabinet minister May 2026."},
-    {"ac": "Gauriganj", "name": "Rakesh Pratap Singh", "from": "SP", "to": "BJP", "note": "Cross-voted in Feb 2024 RS poll; expelled Jun 2025; joined BJP 14 Oct 2026."},
-    {"ac": "Goshainganj", "name": "Abhay Singh", "from": "SP", "to": "BJP", "note": "Cross-voted in Feb 2024 RS poll; expelled Jun 2025; joined BJP 14 Oct 2026."},
-    {"ac": "Kalpi", "name": "Vinod Chaturvedi", "from": "SP", "to": "BJP", "note": "SP rebel; joined BJP 14 Oct 2026."},
-    {"ac": "Chail", "name": "Pooja Pal", "from": "SP", "to": "BJP", "note": "Expelled by SP Aug 2025 after praising CM Yogi; reported as BJP's 2027 pick for Chail."}
-  ],
-  "rebels_uncertain": [
-    {"ac": "Jalalpur", "name": "Rakesh Pandey", "note": "Among SP MLAs who cross-voted in the Feb 2024 Rajya Sabha poll; party status for 2027 unclear."},
-    {"ac": "Bisauli (SC)", "name": "Ashutosh Maurya", "note": "Among SP MLAs who cross-voted in the Feb 2024 Rajya Sabha poll; party status for 2027 unclear."}
-  ],
-  "vacant": [
-    {"ac": "Faridpur (SC)", "last_mla": "Shyam Bihari Lal", "party": "BJP", "note": "Seat vacant after MLA's death; no bypoll held (less than a year left in term)."},
-    {"ac": "Ghosi", "last_mla": "Sudhakar Singh", "party": "SP", "note": "Sudhakar Singh (won 2023 bypoll) died 20 Nov 2025; seat vacant."},
-    {"ac": "Duddhi (ST)", "last_mla": "Vijay Singh Gond", "party": "SP", "note": "Seat vacant; no bypoll held."}
-  ],
-  "roles": {
-    "Gorakhpur Urban": "Chief Minister",
-    "Lucknow Cantonment": "Deputy Chief Minister",
-    "Maharajpur": "Speaker, UP Vidhan Sabha",
-    "Itwa": "Leader of Opposition",
-    "Shahjahanpur": "Cabinet Minister",
-    "Pathardeva": "Cabinet Minister",
-    "Zahoorabad": "Cabinet Minister (SBSP chief)",
-    "Unchahar": "Cabinet Minister (since May 2026)",
-    "Agra Rural": "Cabinet Minister",
-    "Shivpur": "Cabinet Minister",
-    "Bhognipur": "Cabinet Minister",
-    "Mainpuri": "Cabinet Minister",
-    "Aonla": "Cabinet Minister",
-    "Chhata": "Cabinet Minister",
-    "Agra South": "Cabinet Minister",
-    "Allahabad South": "Cabinet Minister",
-    "Kannauj (SC)": "Minister of State (Ind. charge)",
-    "Sahibabad": "Minister of State (Ind. charge)",
-    "Purqazi (SC)": "Minister (RLD)",
-    "Khair (SC)": "Minister of State (since May 2026)",
-    "Khaga (SC)": "Minister of State (since May 2026)",
-    "Meerut South": "Minister of State (Ind. charge)",
-    "Sikandra": "Minister of State (Ind. charge)"
+  "BSP": {
+   "label": "BSP",
+   "lead": "Mayawati",
+   "parties": [
+    "BSP"
+   ],
+   "note": "Contesting alone. It has named 101 candidates and constituency in-charges in five lists, 16–28 December.",
+   "source": "https://english.dainikjagranmpcg.com/states/uttar-pradesh/bsp-fifth-candidate-list-2027-15-more-names-announced/article-54973"
   },
-  "key_facts": [
-    "BJP is reported to be preparing to deny tickets to 30–40% of its sitting MLAs (UNI / The Statesman, Nov 2026).",
-    "SIR revision of electoral rolls: ~2.04 crore names deleted; final roll of ~13.39 crore voters published 10 Apr 2026.",
-    "Cabinet expansion on 10 May 2026 brought the council of ministers to the constitutional maximum of 60.",
-    "Bypolls since 2022: NDA won 12 of 18 (incl. 7 of 9 in Nov 2024 and Milkipur in Feb 2025); SP held Karhal, Sishamau, Ghosi (2023), Gainsari, Duddhi.",
-    "2024 Lok Sabha: INDIA bloc led in 224 of 403 assembly segments (SP 183/184, INC 39/40), NDA in 174, ASP(KR) in 5."
+  "SPM": {
+   "label": "Samajik Parivartan Morcha",
+   "lead": "Chandrashekhar Azad (ASP-KR)",
+   "parties": [
+    "ASP(KR)",
+    "AIMIM"
+   ],
+   "note": "The ASP(KR)–AIMIM front says it will fight all 403 seats but has not divided them. The ASP(KR) has in-charges in 124 seats, from four lists issued between July and November. The AIMIM has named at least four candidates. The latest is in Kithore, where the ASP(KR) had earlier put someone in charge.",
+   "source": [
+    "https://www.businesstoday.in/india/story/up-assembly-elections-owaisi-chandrashekhar-azad-form-samajik-parivartan-morcha-to-contest-all-403-seats-567024-2026-11-12",
+    "https://lalluram.com/chandrashekhar-azad-asp-fourth-list-six-assembly-incharges-up-election-2027/",
+    "https://www.oneindia.com/india/up-election-2027-asaduddin-owaisis-aimim-chandrashekhar-azads-party-likely-to-join-hands-8256405.html",
+    "https://www.amarujala.com/uttar-pradesh/meerut/shahid-manzoor-s-nephews-join-aimim-asaduddin-owaisi-announces-atir-manzoor-as-candidate-from-kithore-2026-12-30"
+   ]
+  }
+ },
+ "seat_offer": {
+  "when": "30 December",
+  "total": 44,
+  "seats": [
+   3,
+   9,
+   21,
+   47,
+   51,
+   54,
+   57,
+   58,
+   59,
+   62,
+   66,
+   68,
+   70,
+   71,
+   77,
+   82,
+   83,
+   84,
+   85,
+   89,
+   91,
+   92,
+   124,
+   128,
+   134,
+   139,
+   159,
+   175,
+   180,
+   211,
+   212,
+   215,
+   217,
+   223,
+   235,
+   244,
+   245,
+   262,
+   282,
+   299,
+   315,
+   322,
+   384,
+   390
+  ],
+  "sp_candidate": [
+   9,
+   51,
+   58,
+   124,
+   180,
+   211,
+   217,
+   322
+  ],
+  "source": "https://indiatv.in/uttar-pradesh/samajwadi-party-offered-44-seats-to-congress-handed-over-list-for-up-elections-2027-2026-12-30-1262382"
+ },
+ "polls": [
+  {
+   "date": "2026-11-25",
+   "agency": "SCORE Intelligence",
+   "fieldwork": "16 Sep – 20 Nov",
+   "n": 91429,
+   "seats": {
+    "NDA": "181–226",
+    "INDIA": "174–219",
+    "BSP": 1
+   },
+   "vote": {
+    "NDA": 41.66,
+    "INDIA": 39.31,
+    "BSP": 11.4
+   },
+   "note": "SP and Congress votes combined; 42 seats called too close.",
+   "url": "https://www.scoreintelligence.in/press-release/press-release-up-english.pdf"
+  },
+  {
+   "date": "2026-11-13",
+   "agency": "Vote Vibe (2nd tracker)",
+   "seats": {},
+   "vote": {
+    "NDA": 41.9,
+    "INDIA": 39.1,
+    "BSP": 6.4,
+    "OTH": 4.9
+   },
+   "note": "7.8% undecided.",
+   "url": "https://www.newstak.in/uttar-pradesh/story/up-election-2027-opinion-poll-nda-sp-vote-share-yogi-government-performance-survey-3560873-2026-11-13"
+  },
+  {
+   "date": "2026-10-16",
+   "agency": "News18–Pvalue Analytics",
+   "fieldwork": "17 Sep – 2 Oct",
+   "n": 30925,
+   "seats": {},
+   "vote": {
+    "NDA": 66.6,
+    "INDIA": 26.4,
+    "BSP": 5.4
+   },
+   "skip": true,
+   "note": "Not in our average: its 40-point lead is far from every other poll.",
+   "url": "https://www.oneindia.com/india/yogi-vs-akhilesh-has-ram-temple-donation-row-hit-bjp-before-up-election-2027-what-this-new-survey-8237787.html"
+  },
+  {
+   "date": "2026-09-29",
+   "agency": "Matrize (News Leader)",
+   "seats": {
+    "NDA": 267,
+    "INDIA": 132,
+    "BSP": 2,
+    "OTH": 2
+   },
+   "vote": {
+    "NDA": 44.0,
+    "INDIA": 38.0
+   },
+   "url": "https://www.theweek.in/news/india/2026/09/29/new-survey-predicts-results-of-2027-uttar-pradesh-elections-decisive-victory.html"
+  },
+  {
+   "date": "2026-09-13",
+   "agency": "Spick Media",
+   "fieldwork": "20 Jun – 6 Aug",
+   "n": 220983,
+   "seats": {
+    "NDA": 193,
+    "INDIA": 156,
+    "BSP": 0
+   },
+   "vote": {
+    "NDA": 42.13,
+    "INDIA": 39.73,
+    "BSP": 10.96
+   },
+   "note": "Projected shares; 54 seats left as tough fights.",
+   "url": "https://spickmediagroup.in/Home/2026/09/13/spick-medias-uttar-pradesh-survey-nda-projected-to-win-193-seats-india-156/"
+  },
+  {
+   "date": "2026-09-10",
+   "agency": "Survey Sarva",
+   "n": 67928,
+   "seats": {
+    "NDA": "179–189",
+    "INDIA": "209–219"
+   },
+   "vote": {
+    "NDA": 38.7,
+    "INDIA": 40.8
+   },
+   "url": "https://www.pollswatch.com/uttar-pradesh/assembly-2027/surveys/survey-sarva"
+  },
+  {
+   "date": "2026-04-23",
+   "agency": "Dainik Bhaskar",
+   "seats": {
+    "NDA": 264,
+    "INDIA": 137,
+    "BSP": 1,
+    "OTH": 1
+   },
+   "vote": {},
+   "note": "Reader survey, seats only.",
+   "url": "https://www.bhaskarenglish.in/local/uttar-pradesh/news/up-assembly-elections-2027-bhaskar-survey-bjp-256-seats-samajwadi-party-135-nda-allies-losses-yogi-akhilesh-137772982.html"
+  }
+ ],
+ "polls_left_out": "News18's October survey is listed but not averaged. The five polls we average range from the SP-led bloc 2 points ahead to the NDA 6 ahead, and the NDA won by 7.5 in 2022, so a 40-point lead looks out of line. This choice matters: averaging it in would raise the NDA's lead from 2.3 to 8.6 points and the forecast to about 282 seats for the NDA and 118 for INDIA. We also leave out numbers that have circulated only on X (Poll Tracker, Siddhant Sathe and Janta Ki Awaz, all with the SP-led bloc ahead), because we found no published survey method, and a Zee News survey that covered just 17 seats in four districts.",
+ "poll_record": [
+  {
+   "election": "2017 assembly",
+   "polled": "SP+Congress ahead by 2",
+   "result": "BJP+ won by 13",
+   "polledLead": -2.2,
+   "resultLead": 13.3,
+   "miss": 15.5,
+   "basis": "India Today–Axis and ABP–CSDS, Jan 2017"
+  },
+  {
+   "election": "2022 assembly",
+   "polled": "NDA ahead by 6",
+   "result": "NDA won by 7½",
+   "polledLead": 6.35,
+   "resultLead": 7.5,
+   "miss": 1.1,
+   "basis": "ABP–CVoter and Polstrat, Jan 2022"
+  },
+  {
+   "election": "2024 Lok Sabha",
+   "polled": "NDA ahead by 16",
+   "result": "Level",
+   "polledLead": 16.0,
+   "resultLead": 0.2,
+   "miss": 15.8,
+   "basis": "CVoter, Mar 2024"
+  }
+ ],
+ "defectors": [
+  {
+   "ac": "Unchahar",
+   "name": "Manoj Kumar Pandey",
+   "from": "SP",
+   "to": "BJP",
+   "carries": true,
+   "note": "Pandey cross-voted in the February 2024 Rajya Sabha poll, was expelled by the SP in June 2025 and has been a BJP cabinet minister since May 2026."
+  },
+  {
+   "ac": "Gauriganj",
+   "name": "Rakesh Pratap Singh",
+   "from": "SP",
+   "to": "BJP",
+   "carries": true,
+   "note": "Singh cross-voted in the February 2024 Rajya Sabha poll, was expelled by the SP in June 2025 and joined the BJP on 14 October 2026."
+  },
+  {
+   "ac": "Goshainganj",
+   "name": "Abhay Singh",
+   "from": "SP",
+   "to": "BJP",
+   "carries": true,
+   "note": "Singh cross-voted in the February 2024 Rajya Sabha poll, was expelled by the SP in June 2025 and joined the BJP on 14 October 2026."
+  },
+  {
+   "ac": "Kalpi",
+   "name": "Vinod Chaturvedi",
+   "from": "SP",
+   "to": "BJP",
+   "carries": true,
+   "note": "Chaturvedi cross-voted in the February 2024 Rajya Sabha poll and joined the BJP on 14 October 2026."
+  },
+  {
+   "ac": "Chail",
+   "name": "Pooja Pal",
+   "from": "SP",
+   "to": "BJP",
+   "carries": false,
+   "note": "The SP expelled Pal in August 2025. The BJP nominated Pal to the Legislative Council on 26 December 2026, so a different BJP-side candidate is expected here."
+  }
+ ],
+ "rebels_uncertain": [
+  {
+   "ac": "Jalalpur",
+   "name": "Rakesh Pandey",
+   "note": "Pandey cross-voted in the February 2024 Rajya Sabha poll but is still listed as an SP MLA. No 2027 ticket has been announced."
+  },
+  {
+   "ac": "Bisauli (SC)",
+   "name": "Ashutosh Maurya",
+   "note": "Maurya cross-voted in the February 2024 Rajya Sabha poll but is still listed as an SP MLA. No 2027 ticket has been announced."
+  }
+ ],
+ "vacant": [
+  {
+   "ac": "Shikarpur",
+   "last_mla": "Anil Sharma",
+   "party": "BJP",
+   "note": "BJP MLA Anil Sharma died on 2 September 2026."
+  },
+  {
+   "ac": "Fatehabad",
+   "last_mla": "Chhotelal Verma",
+   "party": "BJP",
+   "note": "BJP MLA Chhotelal Verma died on 24 September 2026."
+  },
+  {
+   "ac": "Faridpur (SC)",
+   "last_mla": "Shyam Bihari Lal",
+   "party": "BJP",
+   "note": "BJP MLA Shyam Bihari Lal died on 2 January 2026."
+  },
+  {
+   "ac": "Nizamabad",
+   "last_mla": "Alam Badi",
+   "party": "SP",
+   "note": "Five-time SP MLA Alam Badi died in July 2026."
+  },
+  {
+   "ac": "Ghosi",
+   "last_mla": "Sudhakar Singh",
+   "party": "SP",
+   "note": "SP MLA Sudhakar Singh, who won the 2023 bypoll, died on 20 November 2025."
+  },
+  {
+   "ac": "Duddhi (ST)",
+   "last_mla": "Vijay Singh Gond",
+   "party": "SP",
+   "note": "SP MLA Vijay Singh Gond, who won the 2024 bypoll, died on 8 January 2026."
+  },
+  {
+   "ac": "Rasara",
+   "last_mla": "Umashankar Singh",
+   "party": "BSP",
+   "note": "Umashankar Singh, the BSP's only MLA, died on 5 August 2026. The BSP has named his son Yukesh Kumar Singh for the seat."
+  }
+ ],
+ "mla_overrides": {
+  "Mau": {
+   "bloc": "INDIA",
+   "note": "The SBSP, now in the NDA, says it will not field Ansari again, and its chief calls Ansari an SP MLA."
+  }
+ },
+ "seat_notes": {
+  "Rampur": "SP veteran Azam Khan cannot contest while his conviction stands. The Supreme Court refused to stay it on 16 December 2026 and asked the High Court to rule on his appeal by the third week of January.",
+  "Suar": "Former SP MLA Abdullah Azam Khan was disqualified in 2023 and cannot contest while his conviction stands; the High Court is due to hear the case in January 2027.",
+  "Amroha": "Cricketer Mohammed Shami joined the RLD, a BJP ally, on 27 December 2026 and is being talked about for this seat. Neither he nor the party has named a constituency.",
+  "Zahoorabad": "Rajbhar says he will contest from Akbarpur this time. His party still claims Zahoorabad.",
+  "Gorakhpur Urban": "The BJP has not announced where Yogi Adityanath will stand; reports suggest he may stay with Gorakhpur Urban.",
+  "Akbarpur": "SBSP chief Om Prakash Rajbhar, now the MLA for Zahoorabad, says he will contest here in 2027."
+ },
+ "name_fixes": {
+  "31": "Gulab Devi",
+  "83": "Meghshyam Singh",
+  "86": "Dharmpal Singh",
+  "126": "Dharmpal Singh",
+  "137": "Harvinder Kumar Sahani",
+  "209": "Rahul Bachha Sonkar",
+  "216": "Mohammad Hassan Roomi",
+  "231": "Brijbhushan Rajput",
+  "244": "Aradhana Misra Mona",
+  "331": "Asim Kumar",
+  "348": "Alam Badi",
+  "350": "Kamlakant Rajbhar",
+  "373": "Bedi Ram",
+  "384": "Avadhesh Singh",
+  "298": "Ajay Kumar Singh"
+ },
+ "not_available": {
+  "118": {
+   "NDA": "2022 nominee Chhatrapal Gangwar is now the MP for Bareilly"
+  },
+  "132": {
+   "INDIA": "2022 nominee Neeraj Kushwaha Maurya is now the MP for Aonla"
+  },
+  "204": {
+   "INDIA": "2022 nominee Jitendra Dohare is now the MP for Etawah"
+  },
+  "260": {
+   "INDIA": "2022 nominee Ujjwal Raman Singh is now the MP for Allahabad"
+  },
+  "322": {
+   "SPM": "2022 candidate Chandrashekhar Azad is now the MP for Nagina"
+  },
+  "354": {
+   "NDA": "2023 bypoll nominee Dara Singh Chauhan sits in the Legislative Council"
+  },
+  "142": {
+   "INDIA": "2022 nominee Utkarsh Verma is now the MP for Kheri"
+  },
+  "336": {
+   "INDIA": "2022 nominee Rambhual Nishad is now the MP for Sultanpur"
+  },
+  "320": {
+   "INDIA": "2022 nominee Kajal Nishad is now the SP's in-charge in Gorakhpur Rural"
+  },
+  "103": {
+   "BSP": "2022 nominee Saud Ali Khan is now the BSP's candidate in Patiyali"
+  },
+  "87": {
+   "INDIA": "2022 nominee Kunwar Chand Vakil has since left the party"
+  }
+ },
+ "roles": {
+  "Gorakhpur Urban": "Chief Minister",
+  "Lucknow Cantonment": "Deputy Chief Minister",
+  "Maharajpur": "Speaker of the Assembly",
+  "Itwa": "Leader of the Opposition",
+  "Rampur Khas": "State Congress president",
+  "Shahjahanpur": "Cabinet Minister",
+  "Pathardeva": "Cabinet Minister",
+  "Agra Rural (SC)": "Cabinet Minister",
+  "Chhata": "Cabinet Minister",
+  "Mainpuri": "Cabinet Minister",
+  "Aonla": "Cabinet Minister",
+  "Zahoorabad": "Cabinet Minister, SBSP chief",
+  "Allahabad South": "Cabinet Minister",
+  "Shivpur": "Cabinet Minister",
+  "Bhognipur": "Cabinet Minister",
+  "Agra South": "Cabinet Minister",
+  "Sahibabad": "Cabinet Minister",
+  "Purqazi (SC)": "Cabinet Minister",
+  "Unchahar": "Cabinet Minister",
+  "Hardoi": "Minister of State (independent charge)",
+  "Muzaffarnagar": "Minister of State (independent charge)",
+  "Varanasi North": "Minister of State (independent charge)",
+  "Atrauli": "Minister of State (independent charge)",
+  "Chandausi (SC)": "Minister of State (independent charge)",
+  "Jaunpur": "Minister of State (independent charge)",
+  "Kannauj (SC)": "Minister of State (independent charge)",
+  "Ballia Nagar": "Minister of State (independent charge)",
+  "Bareilly": "Minister of State (independent charge)",
+  "Sikandra": "Minister of State (independent charge)",
+  "Meerut South": "Minister of State (independent charge)",
+  "Tiloi": "Minister of State",
+  "Hastinapur (SC)": "Minister of State",
+  "Obra (ST)": "Minister of State",
+  "Bilaspur": "Minister of State",
+  "Tindwari": "Minister of State",
+  "Mehroni (SC)": "Minister of State",
+  "Pilibhit": "Minister of State",
+  "Deoband": "Minister of State",
+  "Baraut": "Minister of State",
+  "Hargaon (SC)": "Minister of State",
+  "Akbarpur-Raniya": "Minister of State",
+  "Sitapur": "Minister of State",
+  "Shahabad": "Minister of State",
+  "Dariyabad": "Minister of State",
+  "Salempur (SC)": "Minister of State",
+  "Khaga (SC)": "Minister of State",
+  "Tirwa": "Minister of State",
+  "Khair (SC)": "Minister of State"
+ },
+ "whats_new": [
+  {
+   "date": "2026-12-31",
+   "text": "The SP has offered Congress 44 seats, up from 26. Congress had sent a list of 73, and some reports say it wants more than 100. The BJP won 40 of the 44 in 2022. The SP's Azam Khan says the two have reached a consensus, but no deal has been announced.",
+   "url": [
+    "https://aajtak.in/elections/assembly-chunav/story/india-alliance-samajwadi-party-new-list-congress-amethi-raebareli-up-election-seat-sharing-ntc-rlch-rpti-2735087-2026-12-30",
+    "https://www.newstak.in/uttar-pradesh/story/akhilesh-yadav-44-seats-offer-to-congress-up-election-alliance-3574253-2026-12-31",
+    "https://www.uptak.in/politics/story/out-of-the-44-seats-offered-to-the-congress-40-are-currently-held-by-the-bjp-while-8-are-held-by-sp-candidates-themselves-what-is-akhilesh-plan-3574268-2026-12-31",
+    "https://thenewsmill.com/2026/12/azam-khan-says-sp-congress-consensus-reached-for-2027-up-polls/"
+   ]
+  },
+  {
+   "date": "2026-12-30",
+   "text": "Asaduddin Owaisi's AIMIM named Atir Manzoor, nephew of Kithore's SP MLA Shahid Manzoor, as its candidate there. It now has at least four. Its ally, the Azad Samaj Party, has in-charges in 124 other seats.",
+   "url": [
+    "https://www.amarujala.com/uttar-pradesh/meerut/shahid-manzoor-s-nephews-join-aimim-asaduddin-owaisi-announces-atir-manzoor-as-candidate-from-kithore-2026-12-30",
+    "https://lalluram.com/chandrashekhar-azad-asp-fourth-list-six-assembly-incharges-up-election-2027/"
+   ]
+  },
+  {
+   "date": "2026-12-28",
+   "text": "The BSP's fifth list took it to 101 named seats. An earlier list gave Rasara to the late Umashankar Singh's son.",
+   "url": "https://english.dainikjagranmpcg.com/states/uttar-pradesh/bsp-fifth-candidate-list-2027-15-more-names-announced/article-54973"
+  },
+  {
+   "date": "2026-12-27",
+   "text": "Cricketer Mohammed Shami joined the RLD, a BJP ally. Amroha is the seat being talked about.",
+   "url": "https://deccanherald.com/india/uttar-pradesh/cricketer-mohammed-shami-joins-rld-in-jayant-chaudharys-presence-at-his-native-village-in-uttar-pradesh-4268980"
+  },
+  {
+   "date": "2026-12-26",
+   "text": "The BJP nominated Chail's Pooja Pal, who was elected for the SP, to the Legislative Council.",
+   "url": "https://www.indiatvnews.com/uttar-pradesh/bjp-announces-nine-candidates-for-uttar-pradesh-mlc-elections-2026-check-full-list-2026-12-26-1062924"
+  },
+  {
+   "date": "2026-12-14",
+   "text": "The SP has put in-charges in 63 seats, on top of seven named candidates. Most in-charges are seen as likely candidates. Five are in Rae Bareli district, a Congress stronghold.",
+   "url": [
+    "https://www.millenniumpost.in/nation/sp-names-pda-in-charges-in-58-seats-686899",
+    "https://www.uptak.in/politics/story/sp-appoints-pda-in-charges-for-5-assembly-constituencies-bhinga-mla-and-other-leaders-entrusted-with-responsibility-3569561-2026-12-14"
+   ]
+  },
+  {
+   "date": "2026-12-11",
+   "text": "The state government announced ₹10,000 each for three crore women, with the first payments due on 1 January.",
+   "url": "https://dailypioneer.com/india/yogi-announces-10000-assistance-for-3-crore-women-under-cm-kamal-yojana"
+  },
+  {
+   "date": "2026-12-03",
+   "text": "Parliament passed a law to expand UP's assembly from 403 seats to about 605 and reserve a third for women. It needs new boundaries first, so this election still uses today's 403 seats.",
+   "url": [
+    "https://www.outlookindia.com/elections/uttar-pradesh-assembly-elections-2027-delimitation-key-flashpoint-between-bjp-and-samajwadi-party-akhilesh-yadav-congress",
+    "https://www.deccanchronicle.com/opinion/columnists/state-polls-matter-before-delimitation-hits-gird-up-2015291"
+   ]
+  },
+  {
+   "date": "2026-11-26",
+   "text": "The SP manifesto promised 25 lakh government jobs, ₹5,000 a month for unemployed graduates and a ₹40,000 annual pension for elderly women.",
+   "url": "https://dailypioneer.com/amp/story/page1/sp-manifesto-25-lakh-government-jobs-rs-5000-allowance-for-jobless-graduates"
+  },
+  {
+   "date": "2026-11-25",
+   "text": "SCORE's 91,429-voter survey called it a dead heat: NDA 181–226 seats, SP and Congress together 174–219.",
+   "url": "https://www.scoreintelligence.in/press-release/press-release-up-english.pdf"
+  }
+ ],
+ "next_dates": [
+  {
+   "date": "4 January",
+   "text": "Final voter roll. More than 1.12 crore people applied to be added.",
+   "url": "https://www.indiatvnews.com/uttar-pradesh/up-voter-list-over-1-12-crore-applications-filed-to-add-names-final-roll-to-be-out-on-january-4-2026-12-18-1062195"
+  },
+  {
+   "date": "7 January",
+   "text": "Legislative Council election for 12 seats. Only 12 people have filed, so all are likely to win without a vote. The Election Commission is due to visit the state afterwards.",
+   "url": [
+    "https://www.amritvichar.com/election/up-mlc-elections-9-bjp-and-3-sp-candidates-filed/article-603632",
+    "https://www.outlookindia.com/elections/ec-likely-to-visit-uttar-pradesh-after-january-7-to-review-2027-assembly-poll-preparations"
+   ]
+  },
+  {
+   "date": "Not yet set",
+   "text": "Polling dates. Three or four phases are reportedly being weighed, instead of seven in 2022.",
+   "url": "https://www.outlookindia.com/elections/ec-likely-to-visit-uttar-pradesh-after-january-7-to-review-2027-assembly-poll-preparations"
+  }
+ ],
+ "key_facts": [
+  "The BJP has not announced any assembly candidates. It is reported to be preparing to drop 30–40% of its sitting MLAs, and in November sent a shortlist of 209 names to Delhi.",
+  "Akhilesh Yadav says he will not contest a seat himself. As in 2012, he would become chief minister while still an MP.",
+  "The JD(U) wants to contest 40–45 seats as part of the NDA. Nothing has been agreed.",
+  "The new law that adds seats and reserves a third of them for women does not apply to this election. It takes effect once constituencies are redrawn, which is expected by 2029.",
+  "This year's special revision of the voter roll removed about 2.04 crore names, leaving about 13.4 crore voters in April. An updated roll is due on 4 January.",
+  "Of the 20 assembly bypolls since 2022, parties now in the NDA won 15 and the SP five.",
+  "In the 2024 Lok Sabha vote the INDIA bloc led in 224 of the 403 assembly segments, the NDA in 174 and the ASP(KR) in five."
+ ],
+ "different_people": {
+  "298": [
+   "Ajay Pratap Singh"
+  ],
+  "22": [
+   "Ruchi Veera"
+  ],
+  "146": [
+   "Rakesh Rathore"
   ]
+ },
+ "same_people": {
+  "392": [
+   "Zahid Baig"
+  ]
+ },
+ "previous": {
+  "asOf": "2026-11-19",
+  "seats": {
+   "NDA": 201,
+   "INDIA": 197
+  },
+  "pMajority": {
+   "NDA": 0.493,
+   "INDIA": 0.461,
+   "hung": 0.046
+  },
+  "why": "About half of the move comes from newer polls, and half from testing the model against past elections and correcting it. The range is wider because UP polls missed the lead by more than 15 points in 2017 and 2024."
+ },
+ "updates": [
+  {
+   "date": "2026-12-31",
+   "title": "Version 1.1",
+   "items": [
+    "Seven seats are now marked vacant, up from three. Shikarpur, Fatehabad, Nizamabad and Rasara were still listed with MLAs who died between July and September 2026.",
+    "Five pages showed another person's affidavit, and four of them listed criminal cases that were not the MLA's own: Jai Kishan Sahu (Ghazipur Sadar), Aman Giri (Gola Gokrannath), Naseem Solanki (Sishamau), Deepak Patel (Phulpur) and Rinki Kol (Chhanbey). Ghazipur Sadar now shows the right record; the other four won bypolls, so no 2022 affidavit is shown.",
+    "Goverdhan and Jakhanian showed the previous MLA. They now show Meghshyam Singh and Bedi Ram.",
+    "Each 2027 name now says whether the party announced it or the press reported it, with a link. We removed 17 names that were out of date or that no party list or news report we found supports, and added Kirti Kashyap, the SP's candidate for Bithari Chainpur since October.",
+    "The SP's in-charges in 63 seats, the Azad Samaj Party's in 124 and the AIMIM's candidates were missing. They are now shown. In-charges are likely candidates, not confirmed ones, and are marked “In-charge”.",
+    "About 30 seats showed wrong or missing 2022 votes, mostly typing errors in the source. Hata was missing its runner-up, and Moradabad Rural's margin was 56,820, not 27,820. The BJP's and SP's votes now add up exactly to their official statewide totals.",
+    "Past winners are now complete back to 2012. The 2012 winner was missing in 248 seats, so the count of past wins was wrong for 112 MLAs.",
+    "There have been 20 bypolls since 2022, not 18. Jalesar and Kaimganj are now marked as reserved seats.",
+    "One poll in the average turned out to be a social-media post with no published method. It has been removed.",
+    "News18's October survey was missing from the poll table. It is now listed, with the reason we do not average it.",
+    "We tested the model on the 2022 and 2024 results. Seats it called at 95% or more were won only 88% of the time, so it was too sure of itself. The uncertainty is now wider, and several assumptions that were guesses are now measured.",
+    "Two rules are new. If a strong BSP or independent candidate of 2022 has joined one of the two main sides, part of their vote now moves with them (Tulsipur, Khajani and Chauri-Chaura). Malhani now allows for Dhananjay Singh, second there in 2022, who says he is standing again."
+   ]
+  }
+ ],
+ "result_fixes": {
+  "note": "Typing errors on the Wikipedia pages, corrected here. With the 2022 fixes the BJP (3,80,51,721) and SP (2,95,43,934) add up exactly to their official statewide votes, and the BSP to within 540.",
+  "2022": [
+   {
+    "no": 31,
+    "party": "SP",
+    "v": 77523,
+    "pct": 34.01,
+    "why": "The page says 1,11,523 (44.01%); the results table says 77,523 (34.01%), which also makes the SP's statewide total exact."
+   },
+   {
+    "no": 31,
+    "party": "BSP",
+    "pct": 13.37,
+    "why": "The page says 3.37%, but 30,481 of 2,27,922 votes is 13.37%."
+   },
+   {
+    "no": 113,
+    "party": "SP",
+    "pct": 33.35,
+    "why": "The page says 34.35%, but 83,673 of 2,50,872 votes is 33.35%."
+   },
+   {
+    "no": 322,
+    "party": "INC",
+    "v": null,
+    "why": "The page's votes (4,288) and share (1.15%) disagree, so only the share is kept."
+   },
+   {
+    "no": 358,
+    "party": "BSP",
+    "v": 87887,
+    "pct": 43.82,
+    "why": "The page's table says 90,492; the results table and the page's own summary give a margin of 6,583."
+   }
+  ],
+  "2024": [
+   {
+    "no": 2,
+    "margin": 33791,
+    "why": "1,26,320 minus 92,529."
+   },
+   {
+    "no": 126,
+    "wp": 45.8,
+    "rp": 41.3,
+    "why": "The percentages were copied from Dataganj. The votes are right; the shares are worked out from the Lok Sabha seat's total."
+   },
+   {
+    "no": 253,
+    "margin": 7502,
+    "why": "1,00,409 minus 92,907."
+   },
+   {
+    "no": 354,
+    "wp": 44.31,
+    "why": "The page says 43.31%, but 1,10,354 votes is 44.31% of the segment total."
+   }
+  ]
+ },
+ "ls_notes": {
+  "Mau": "The source gives the SBSP exactly 55,192 votes both here and in Muhammadabad-Gohna. One of the two is about 16,000 too low, so this lead may be overstated.",
+  "Muhammadabad-Gohna (SC)": "The source gives the SBSP exactly 55,192 votes both here and in Mau. One of the two is about 16,000 too low, so this lead may be overstated."
+ }
 }

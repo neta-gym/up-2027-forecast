@@ -1,0 +1,122 @@
+{
+ "seat_2017_2022": {
+  "n": 398,
+  "sd": 13.5,
+  "right": 78.1
+ },
+ "seat_2022_2024": {
+  "n": 393,
+  "sd": 10.5,
+  "right": 78.6
+ },
+ "drift": {
+  "corr5y": 0.66,
+  "corr2y": 0.71,
+  "corr7y": 0.54,
+  "keep": 0.78,
+  "seatError": 10.3,
+  "weight2022": 0.45
+ },
+ "transfer": {
+  "RLD": {
+   "seats": 28,
+   "pct": 3,
+   "se": 3
+  },
+  "SBSP": {
+   "seats": 14,
+   "pct": 3,
+   "se": 6
+  }
+ },
+ "region_shift": {
+  "west": 2.6,
+  "east": 1.8
+ },
+ "switchers": {
+  "n": 23,
+  "marginGain": 6.2,
+  "se": 3.3
+ },
+ "incumbents": {
+  "stoodAgain": 192,
+  "newFace": 125,
+  "diff": -2.0
+ },
+ "movers": {
+  "BSP": {
+   "n": 76,
+   "follow": 0.11,
+   "se": 0.05
+  },
+  "OTH": {
+   "n": 12,
+   "follow": 0.37,
+   "se": 0.15
+  }
+ },
+ "bypolls": {
+  "n": 16,
+  "bias": 9.2,
+  "sd": 13.1
+ },
+ "bsp": {
+  "keep": 0.65,
+  "sd": 5.8,
+  "mean": 13.2
+ },
+ "honesty": {
+  "old": [
+   {
+    "band": "50–60%",
+    "n": 27,
+    "said": 55,
+    "got": 56
+   },
+   {
+    "band": "60–80%",
+    "n": 68,
+    "said": 70,
+    "got": 68
+   },
+   {
+    "band": "80–95%",
+    "n": 91,
+    "said": 89,
+    "got": 69
+   },
+   {
+    "band": "95–100%",
+    "n": 212,
+    "said": 99,
+    "got": 88
+   }
+  ],
+  "new": [
+   {
+    "band": "50–60%",
+    "n": 70,
+    "said": 56,
+    "got": 51
+   },
+   {
+    "band": "60–80%",
+    "n": 153,
+    "said": 71,
+    "got": 74
+   },
+   {
+    "band": "80–95%",
+    "n": 111,
+    "said": 88,
+    "got": 89
+   },
+   {
+    "band": "95–100%",
+    "n": 64,
+    "said": 97,
+    "got": 92
+   }
+  ]
+ }
+}

@@ -41,6 +41,8 @@ def find_templates(t):
             j+=1
         res.append((i,t[i+2:j-2])); i=j
     return res
+# by-election boxes whose titles do not say so: (seat, year, position on the page)
+BYPOLL_BOX={(15,2022,1),(139,2022,1)}
 data={}
 for f in glob.glob(src+'/*.txt'):
     no=int(os.path.basename(f)[:-4])
@@ -48,11 +50,12 @@ for f in glob.glob(src+'/*.txt'):
     elections=[]; cur=None
     for pos,body in find_templates(t):
         name,kv=parse_template_body(body)
-        nl=name.lower()
+        nl=re.sub(r'\s+',' ',name.lower())
         if nl.startswith('election box begin'):
             title=cleanlink(kv.get('title',''))
             y=re.search(r'(20\d\d|19\d\d)',title)
-            cur=dict(title=title, year=int(y.group(1)) if y else None, bypoll=bool(re.search(r'by-?\s?(poll|election)',title,re.I)), cands=[])
+            hs=[h.group(1) for h in re.finditer(r'^=+\s*([^=\n]+?)\s*=+\s*$',t[:pos],re.M)]; hd=re.match(r'(20\d\d|19\d\d)$',hs[-1]) if hs else None
+            cur=dict(title=title, year=int(y.group(1)) if y else None, bypoll=bool(re.search(r'by-?\s?(poll|election)',title,re.I)) or (no,int(y.group(1)) if y else None,len(elections)) in BYPOLL_BOX, cands=[], head=int(hd.group(1)) if hd else None)
             elections.append(cur)
         elif nl.startswith('election box') and 'candidate' in nl and cur is not None:
             party=cleanlink(kv.get('party','')).strip()
@@ -62,7 +65,12 @@ for f in glob.glob(src+'/*.txt'):
             cur['turnout']=num(kv.get('percentage'))
         elif nl.startswith('election box end'):
             cur=None
-    # members table
+    # Box titles are often pasted from another year. Trust the section heading ("=== 2022 ===") only when the title has no year,
+    # or when another box with the same title year already sits under its own heading.
+    for e in elections:
+        if e['head'] and e['head']<2027 and e['head']!=e['year'] and (e['year'] is None or any(o is not e and o['year']==e['year']==o['head'] and o['bypoll']==e['bypoll'] for o in elections)):
+            print('year from heading:',no,e['title'][:60],e['year'],'->',e['head']); e['year']=e['head']
+    for e in elections: del e['head']
     data[no]=elections
 json.dump(data,open(out,'w'),ensure_ascii=False)
 from collections import Counter
